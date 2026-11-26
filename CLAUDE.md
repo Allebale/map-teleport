@@ -13,3 +13,9 @@
   mod changing a normal exit's destination (`SMS_EV_STAGE_LEAVING`) does not: the map could set the destination and
   the player then uses the pause menu's Exit Area. The other way (a game change in the fork so mod warps don't
   count) goes against Chase's rule and is mod-specific code in the game: warn first.
+
+## Planned fixes (Allebale, Nov 26)
+
+- **Custom levels in Super Mario Eclipse:** going to one from the Custom levels page works, but its Shine was saved
+  as a regular Shine (the game's ext/levels flag sandbox doesn't hold in the Eclipse build). Make them fully work there.
+- **PlayStation prompts:** "Triangle custom levels" should show the symbol (△), as X and O are drawn.

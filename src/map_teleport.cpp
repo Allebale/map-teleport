@@ -218,6 +218,11 @@ struct MapTeleport : sms::Mod {
 	bool skipping = false, returning = false;
 	double skipFrom = 0;
 	int sel = 0;
+	// the Custom levels page (the game's api->levels): the levels installed, the one chosen
+	int page = 0; // 0 the map, 1 custom levels
+	std::vector<SmsLevelInfo> levels;
+	int levelSel = 0, levelTop = 0;
+	int levelsKey = -1;
 	std::map<std::string, SmsImage> pictures; // each level's picture (0: none), loaded once
 	int lastDir = 0;
 	double nextRepeat = 0;
@@ -240,6 +245,28 @@ struct MapTeleport : sms::Mod {
 	{
 		const SmsApi* a = &api();
 		return SMS_API_HAS(a, files) ? a->files : nullptr;
+	}
+	// the game's custom levels (World editor levels installed), or null: api->levels, its magic checked
+	const SmsLevelsApi* levelsApi() const
+	{
+		const SmsApi* a = &api();
+		return SMS_API_HAS(a, levels) && a->levels && a->levels->magic == SMS_LEVELS_MAGIC ? a->levels : nullptr;
+	}
+	void readLevels()
+	{
+		levels.clear();
+		const SmsLevelsApi* lv = levelsApi();
+		if (!lv)
+			return;
+		const int n = lv->count();
+		for (int i = 0; i < n; i++) {
+			SmsLevelInfo info = SmsLevelInfo();
+			info.size = sizeof info;
+			if (lv->info(i, &info))
+				levels.push_back(info);
+		}
+		if (levelSel >= (int)levels.size())
+			levelSel = levels.empty() ? 0 : (int)levels.size() - 1;
 	}
 	// Super Mario Sunshine's map of its worlds (none in Super Mario Eclipse)
 	bool sunshineWorlds() const
@@ -636,6 +663,8 @@ struct MapTeleport : sms::Mod {
 	void openMap()
 	{
 		build();
+		readLevels();
+		page = 0;
 		shown   = true;
 		lastDir = 0;
 		prevHeld = 0xFFFF; // the button that opened it: let go first
@@ -749,6 +778,16 @@ struct MapTeleport : sms::Mod {
 		const char* n = k > 0 ? input().key_name(k) : nullptr;
 		return n && *n ? std::string(n) : std::string("Not set");
 	}
+	// the button that turns the page (the game's Y), as on the player's controller
+	std::string pageButtonName() const
+	{
+		switch (setting("prompts", 0)) {
+		case 1: return "Triangle";
+		case 2: return "X";
+		case 4: return keyLabel(levelsKey);
+		default: return "Y";
+		}
+	}
 	std::string buttonName(bool closeButton) const
 	{
 		switch (setting("prompts", 0)) {
@@ -796,6 +835,32 @@ struct MapTeleport : sms::Mod {
 		const bool choose = (pressed & SMS_PAD_A) != 0 || key(teleportKey);
 		const bool back   = (pressed & (SMS_PAD_B | SMS_PAD_START)) || key(openKey) || key(closeKey);
 
+		// Y (or the keyboard's key.levels): the map, or the custom levels
+		if (levelsApi() && ((pressed & SMS_PAD_Y) || key(levelsKey))) {
+			page = 1 - page;
+			readLevels();
+			sound(SMS_SOUND_CURSOR);
+			return;
+		}
+		if (page == 1) {
+			if (step && !levels.empty() && (dir == 1 || dir == 2)) {
+				const int was = levelSel;
+				levelSel      = dir == 1 ? (levelSel > 0 ? levelSel - 1 : 0) : (levelSel + 1 < (int)levels.size() ? levelSel + 1 : levelSel);
+				if (levelSel != was)
+					sound(SMS_SOUND_CURSOR);
+			}
+			if (back)
+				closeMap();
+			else if (choose) {
+				if (levels.empty() || !levelsApi()->enter(levelSel))
+					sound(SMS_SOUND_DAMAGE);
+				else {
+					info("to the custom level %s", levels[levelSel].name);
+					closeMap(true);
+				}
+			}
+			return;
+		}
 		if (step) {
 			const float dx = dir == 3 ? -1.0f : dir == 4 ? 1.0f : 0.0f, dy = dir == 1 ? -1.0f : dir == 2 ? 1.0f : 0.0f;
 			move(dx, dy);
@@ -1197,11 +1262,105 @@ struct MapTeleport : sms::Mod {
 		// the game's, its bottom face button as A and the right one as B, so a Switch controller's B is A)
 		snprintf(help, sizeof help, "%s   %s teleport   %s close", setting("prompts", 0) == 4 ? "Arrow keys move" : "Move to a level",
 		         buttonName(false).c_str(), buttonName(true).c_str());
-		d.text(cw * 0.5f, my + mapH + 8, 12, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW | SMS_TEXT_CENTER, help);
+		std::string helpLine = help;
+		if (levelsApi())
+			helpLine += "   " + pageButtonName() + " custom levels";
+		d.text(cw * 0.5f, my + mapH + 8, 12, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW | SMS_TEXT_CENTER, helpLine.c_str());
 		if (shadowMarioFirst())
 			d.text(cw * 0.5f, my + mapH + 26, 12, SMS_RGB(255, 170, 90), SMS_TEXT_SHADOW | SMS_TEXT_CENTER,
 			       state().area == 1 ? "Shadow Mario is here in Delfino Plaza. Catch him first"
 			                         : "Shadow Mario is in Delfino Plaza. Teleporting takes you there until you catch him");
+	}
+
+	// the Custom levels page: the levels installed, like a list of servers, and the one chosen at the side
+	void drawLevels(float cw, float ch)
+	{
+		const SmsDrawApi& d = draw();
+		d.rect(0, 0, cw, ch, SMS_RGBA(0, 0, 0, 150));
+		float listW = cw - 300.0f;
+		if (listW > 620.0f)
+			listW = 620.0f;
+		if (listW < 320.0f)
+			listW = 320.0f;
+		float listH = listW * (kPicH / kPicW);
+		if (listH > ch - 70.0f)
+			listH = ch - 70.0f;
+		const float panelW = 240.0f, total = listW + 16.0f + panelW;
+		const float lx = (cw - total) * 0.5f, ly = (ch - listH) * 0.5f + 10.0f, px = lx + listW + 16.0f;
+		const SmsColor silver = SMS_RGB(215, 225, 240);
+
+		d.rect_gradient(lx, ly, listW, listH, SMS_RGB(40, 55, 95), SMS_RGB(25, 35, 65));
+		d.rect_outline(lx, ly, listW, listH, 3.0f, SMS_RGB(90, 60, 30));
+		d.text(lx + 12, ly + 10, 22, SMS_RGB(255, 240, 200), SMS_TEXT_OUTLINE, "Custom levels");
+		char line[128];
+		const SmsLevelsApi* lv = levelsApi();
+		snprintf(line, sizeof line, "Special Shines  %d", lv ? lv->special_shines() : 0);
+		d.text(lx + listW - 12, ly + 16, 13, silver, SMS_TEXT_SHADOW | SMS_TEXT_RIGHT, line);
+
+		const float rowH = 36.0f, top = ly + 46.0f;
+		const int rows = (int)((listH - 56.0f) / rowH);
+		if (levels.empty()) {
+			wrapText(lx + 16, top + 6, listW - 32, 13, SMS_RGB(220, 220, 230),
+			         "No custom levels yet. Make one in the launcher's World editor, then use Export and Custom level to put it here.");
+		} else {
+			if (levelSel < levelTop)
+				levelTop = levelSel;
+			if (rows > 0 && levelSel >= levelTop + rows)
+				levelTop = levelSel - rows + 1;
+			for (int r = 0; r < rows && levelTop + r < (int)levels.size(); r++) {
+				const int i = levelTop + r;
+				const SmsLevelInfo& l = levels[i];
+				const float y = top + r * rowH;
+				const bool on = i == levelSel;
+				d.rect(lx + 8, y, listW - 16, rowH - 4, on ? SMS_RGBA(255, 230, 60, 70) : SMS_RGBA(255, 255, 255, 14));
+				if (on)
+					d.rect_outline(lx + 8, y, listW - 16, rowH - 4, 2.0f, SMS_RGB(255, 230, 60));
+				d.text(lx + 18, y + 3, 14, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW, l.name);
+				if (l.author[0]) {
+					snprintf(line, sizeof line, "by %s", l.author);
+					d.text(lx + 18, y + 19, 10, SMS_RGB(190, 190, 205), SMS_TEXT_SHADOW, line);
+				}
+				if (l.shines > 0)
+					snprintf(line, sizeof line, "%d / %d", l.got_shines, l.shines);
+				else
+					snprintf(line, sizeof line, "%d", l.got_shines);
+				d.text(lx + listW - 20, y + 9, 14, silver, SMS_TEXT_SHADOW | SMS_TEXT_RIGHT, line);
+			}
+		}
+
+		// the side panel: the level chosen
+		d.rect(px, ly, panelW, listH, SMS_RGBA(20, 25, 45, 235));
+		d.rect_outline(px, ly, panelW, listH, 3.0f, SMS_RGB(90, 60, 30));
+		if (!levels.empty()) {
+			const SmsLevelInfo& l = levels[levelSel];
+			float y = wrapText(px + 12, ly + 12, panelW - 24, 16, SMS_RGB(255, 230, 60), l.name) + 4;
+			if (l.author[0]) {
+				snprintf(line, sizeof line, "by %s", l.author);
+				d.text(px + 12, y, 11, SMS_RGB(190, 190, 205), SMS_TEXT_SHADOW, line);
+				y += 18;
+			}
+			if (l.shines > 0)
+				snprintf(line, sizeof line, "Special Shines  %d of %d", l.got_shines, l.shines);
+			else
+				snprintf(line, sizeof line, "Special Shines  %d", l.got_shines);
+			d.text(px + 12, y + 4, 12, silver, SMS_TEXT_SHADOW, line);
+			y += 22;
+			if (l.blue_coins > 0) {
+				snprintf(line, sizeof line, "Blue coins  %d of %d", l.got_blue_coins, l.blue_coins);
+				d.text(px + 12, y, 12, SMS_RGB(150, 190, 255), SMS_TEXT_SHADOW, line);
+				y += 22;
+			}
+			if (l.description[0])
+				y = wrapText(px + 12, y + 6, panelW - 24, 11, SMS_RGB(230, 230, 235), l.description) + 6;
+			const bool here = lv && lv->current() == levelSel;
+			snprintf(line, sizeof line, here ? "You are here" : "%s to go there", buttonName(false).c_str());
+			d.text(px + 12, ly + listH - 26, 12, SMS_RGB(120, 230, 120), SMS_TEXT_SHADOW, line);
+		}
+
+		char help[160];
+		snprintf(help, sizeof help, "%s   %s go   %s close   %s the map", setting("prompts", 0) == 4 ? "Up and Down choose" : "Choose a level",
+		         buttonName(false).c_str(), buttonName(true).c_str(), pageButtonName().c_str());
+		d.text(cw * 0.5f, ly + listH + 8, 12, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW | SMS_TEXT_CENTER, help);
 	}
 
 	// ---------------------------------------------------------- the mod
@@ -1220,6 +1379,7 @@ struct MapTeleport : sms::Mod {
 			config().add_option(handle(), &o);
 		}
 		teleportKey = bindKey("teleport", "");
+		levelsKey   = bindKey("levels", "Tab");
 		closeKey    = bindKey("close", "");
 		kUp     = input().key_from_name("Up");
 		kDown   = input().key_from_name("Down");
@@ -1388,8 +1548,12 @@ struct MapTeleport : sms::Mod {
 		});
 		on<SmsEvDraw>(SMS_EV_DRAW, [this](SmsEvDraw& d) {
 			drawGuide(d.canvas_w, d.canvas_h);
-			if (shown)
-				drawMap(d.canvas_w, d.canvas_h);
+			if (shown) {
+				if (page == 1)
+					drawLevels(d.canvas_w, d.canvas_h);
+				else
+					drawMap(d.canvas_w, d.canvas_h);
+			}
 			if (backArmed && !goingBack && state().mode == SMS_MODE_TITLE)
 				// bottom right, clear of the select's score
 				draw().text(d.canvas_w - 28.0f, d.canvas_h - 36.0f, 14, SMS_RGB(255, 255, 255), SMS_TEXT_OUTLINE | SMS_TEXT_RIGHT,

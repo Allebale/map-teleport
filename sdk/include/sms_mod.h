@@ -2308,6 +2308,114 @@ enum {
 	SMS_BLEND_ADD = 2    /* added to what is behind it: light, glow, flames */
 };
 
+/* ------------------------------------------------------------------ a model's parts */
+
+/* api->parts (SMS_API_HAS(api, parts), and check its magic): an actor's model by its parts, for a
+ * mod's own things worn or held (models->draw at a joint) and colours of its own on one part.
+ * Works on any actor with a model (characters, enemies, items). The table comes right after
+ * `models`; a build with other tables between (Remastered: reflections and grass) has it later, so a
+ * mod for both looks for its magic in the pointers after `models`. */
+#define SMS_PARTS_MAGIC 0x53545250u /* "PRTS" */
+typedef struct SmsPartsApi {
+	uint32_t size;
+	uint32_t magic; /* SMS_PARTS_MAGIC */
+	/* Where joint `name` of its model is in the world as it was last posed (rows: x, y, z, its axes
+	   in the first three columns, scaled as the model is, its place in the last), into out; NULL or
+	   "" its first joint. 1 found, 0 not (no such joint, no model). A Pianta's head: "kubi" (x up,
+	   y forward); a Strollin' Stu's body: "body" (the same). */
+	int (*joint)(SmsObject actor, const char* name, float out[3][4]);
+	/* How many joints its model has, and the name of the index-th (NULL past the last). */
+	int (*joint_count)(SmsObject actor);
+	const char* (*joint_name)(SmsObject actor, int index);
+	/* The parts of this one actor's model drawn with a material whose name holds `material` ("fuku"
+	   a Pianta's clothes; NULL or "" every part) drawn in a colour, as game->object_set_tint draws a
+	   whole model (its shading kept, alpha how far towards it, 0 back to its own). Kept until set
+	   again or the stage changes. Returns how many parts. */
+	int (*tint)(SmsObject actor, const char* material, SmsColor color);
+	/* Its materials' names: how many, and the index-th (NULL past the last). */
+	int (*material_count)(SmsObject actor);
+	const char* (*material_name)(SmsObject actor, int index);
+	/* (Check size reaches it.) The player's own models, which are no stage objects, as a handle the
+	   functions above take: SMS_PARTS_MARIO, SMS_PARTS_YOSHI (NULL till he has hatched) or
+	   SMS_PARTS_FLUDD. Not an object: give it to no other function. NULL none. */
+	SmsObject (*player_part)(int which);
+	/* Yoshi's body colour whatever fruit he last ate, as he shows it (color.a 0: the fruit's again).
+	   Kept till set again. */
+	int (*yoshi_color)(SmsColor color);
+	/* (Check size reaches it.) The parts of this one model drawn with a material whose name holds
+	   `material` (NULL or "" every part) left out of drawing (hidden 1) or drawn again (0). Kept until
+	   set again; on a model shared by many actors, it holds for all of them. Returns how many parts. */
+	int (*hide)(SmsObject actor, const char* material, int hidden);
+	/* (Check size reaches it.) Its model's vertex positions, as the model file has them (a vertex on one
+	   joint in that joint's frame, as it stands at rest): how many, one into out, and one moved to p.
+	   On a model shared by many actors, a move holds for all of them, until set again (put back what
+	   you move when you are done). 1 done, 0 not (no such vertex or model). */
+	int (*vertex_count)(SmsObject actor);
+	int (*vertex)(SmsObject actor, int index, float out[3]);
+	int (*set_vertex)(SmsObject actor, int index, const float p[3]);
+	/* (Check size reaches it.) Joint `name` of its model, and every joint under it, shrunk to nothing as
+	   the model is posed (hidden 1), so the parts on them are not seen; or shown again (0). This one
+	   actor's own models only (a character's far and close ones alike). Kept until set again or the
+	   stage changes. 1 done, 0 not (no such joint). A Pianta's palm-leaf hair: "yashi_jnt",
+	   "leafL_jnt" and "leafR_jnt". */
+	int (*hide_joint)(SmsObject actor, const char* name, int hidden);
+	/* (Check size reaches it.) What a character wears that is a model of its own (12 places: a Pianta's
+	   hat, glasses, moustache and the like): the model's name at place `index` ("hatA_model"; NULL if it
+	   wears nothing there), and that one left off (hidden 1: neither drawn nor moved) or put back (0).
+	   This one character only; kept until set again or the stage changes. 1 done, 0 not. */
+	const char* (*worn_name)(SmsObject actor, int index);
+	int (*hide_worn)(SmsObject actor, int index, int hidden);
+	/* (Check size reaches it.) Its models' animations held still (frozen 1), every one of them (skeletal, morph,
+	   colour, texture) kept at the frame it is at now, whatever its own code plays, so it stands as still as a
+	   picture; or let go (0). Its movement is not stopped (hold it with actor->set_velocity and set_position).
+	   Kept until let go or the stage changes. 1 done, 0 not (no actor, no model, or 64 already held). */
+	int (*freeze_anim)(SmsObject actor, int frozen);
+	/* A picture of the game's HUD shown as one of the mod's: the layout's picture pane named `pane` (up to 4
+	   characters: "c_ic" the coin counter's coin, "s_ic" the Shines', "d_ic" the blue coins') drawn with
+	   `rgba` (8 bits each, w x h, powers of two from 4 to 256, rows from the top; copied) from the HUD's next
+	   draw, in every stage after. rgba NULL: the game's own again from the next stage. 1 done. */
+	int (*hud_picture)(const char* pane, const uint8_t* rgba, int w, int h);
+} SmsPartsApi;
+#define SMS_PARTS_MARIO 0
+#define SMS_PARTS_YOSHI 1
+#define SMS_PARTS_FLUDD 2
+
+/* ------------------------------------------------------------------ custom levels */
+
+/* api->levels (SMS_API_HAS(api, levels), and check its magic): the custom levels installed (World
+ * editor levels, each a folder in the launcher's levels folder), and going to one. A custom level
+ * plays in a stage slot the disc leaves empty, with Shines of its own ("special Shines") that never
+ * count toward the save file's. The table comes right after `parts`; a build with other tables
+ * between has it later, so look for its magic in the pointers after `models`. */
+#define SMS_LEVELS_MAGIC 0x534C564Cu /* "LVLS" */
+typedef struct SmsLevelInfo {
+	uint32_t size; /* sizeof(SmsLevelInfo), set before asking */
+	char id[64];
+	char name[64];
+	char author[64];
+	char description[256];
+	char folder[260];   /* its folder: picture.png there is its picture, if it has one */
+	int shines;         /* how many Shines it has (0: not known) */
+	int blue_coins;     /* how many blue coins */
+	int got_shines;     /* how many of its Shines this save file has */
+	int got_blue_coins;
+} SmsLevelInfo;
+typedef struct SmsLevelsApi {
+	uint32_t size;
+	uint32_t magic; /* SMS_LEVELS_MAGIC */
+	/* How many custom levels are installed (looked for again each call), and the index-th, into out
+	   (out->size set). 1 done, 0 no such level. Sorted by name. */
+	int (*count)(void);
+	int (*info)(int index, SmsLevelInfo* out);
+	/* Takes Mario to the index-th level now, as a stage exit does (the next stage load is there).
+	   Only while a stage is being played. 1 done, 0 not. */
+	int (*enter)(int index);
+	/* The index of the level Mario is in, or -1. */
+	int (*current)(void);
+	/* Every custom level's Shines this save file has. */
+	int (*special_shines)(void);
+} SmsLevelsApi;
+
 struct SmsApi {
 	uint32_t size;
 	uint16_t major, minor;
@@ -2330,6 +2438,8 @@ struct SmsApi {
 	const SmsWaterApi* water;       /* API 1.8 (SMS_API_HAS(api, water)) */
 	const SmsActorApi* actor;       /* API 1.8 (SMS_API_HAS(api, actor)) */
 	const SmsModelApi* models;      /* API 1.8 (SMS_API_HAS(api, models)) */
+	const SmsPartsApi* parts;       /* (SMS_API_HAS(api, parts); check its magic; Allebale's game, snowman-enemy) */
+	const SmsLevelsApi* levels;     /* (SMS_API_HAS(api, levels); check its magic; Allebale's game, snowman-enemy) */
 };
 
 /* ------------------------------------------------------------------ the mod's side */
