@@ -1273,6 +1273,23 @@ struct MapTeleport : sms::Mod {
 	}
 
 	// the Custom levels page: the levels installed, like a list of servers, and the one chosen at the side
+	// a custom level's picture: picture.png in its folder (the World editor takes it), loaded once
+	SmsImage levelPicture(const SmsLevelInfo& l)
+	{
+		const std::string file = std::string(l.folder) + "/picture.png";
+		std::map<std::string, SmsImage>::iterator it = pictures.find(file);
+		if (it != pictures.end())
+			return it->second;
+		FILE* f = l.folder[0] ? fopen(file.c_str(), "rb") : nullptr; // (none: no warning in the log)
+		SmsImage im = 0;
+		if (f) {
+			fclose(f);
+			im = draw().image_load ? draw().image_load(handle(), file.c_str()) : 0;
+		}
+		pictures[file] = im;
+		return im;
+	}
+
 	void drawLevels(float cw, float ch)
 	{
 		const SmsDrawApi& d = draw();
@@ -1333,7 +1350,17 @@ struct MapTeleport : sms::Mod {
 		d.rect_outline(px, ly, panelW, listH, 3.0f, SMS_RGB(90, 60, 30));
 		if (!levels.empty()) {
 			const SmsLevelInfo& l = levels[levelSel];
-			float y = wrapText(px + 12, ly + 12, panelW - 24, 16, SMS_RGB(255, 230, 60), l.name) + 4;
+			// its picture (the World editor's, picture.png in its folder), 16 by 9, or where one may go
+			const float iw = panelW - 24, ih = iw * 9.0f / 16.0f;
+			const SmsImage im = levelPicture(l);
+			if (im)
+				d.image(im, px + 12, ly + 12, iw, ih, SMS_RGB(255, 255, 255));
+			else {
+				d.rect(px + 12, ly + 12, iw, ih, SMS_RGBA(255, 255, 255, 18));
+				d.rect_outline(px + 12, ly + 12, iw, ih, 1.0f, SMS_RGBA(255, 255, 255, 60));
+				d.text(px + 12 + iw * 0.5f, ly + 12 + ih * 0.5f - 6, 11, SMS_RGB(170, 170, 180), SMS_TEXT_SHADOW | SMS_TEXT_CENTER, "No picture yet");
+			}
+			float y = wrapText(px + 12, ly + 12 + ih + 10, panelW - 24, 16, SMS_RGB(255, 230, 60), l.name) + 4;
 			if (l.author[0]) {
 				snprintf(line, sizeof line, "by %s", l.author);
 				d.text(px + 12, y, 11, SMS_RGB(190, 190, 205), SMS_TEXT_SHADOW, line);
