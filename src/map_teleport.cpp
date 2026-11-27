@@ -12,6 +12,7 @@
 // name (game->area_name); a level whose name is not known goes in a list at the map's side. The
 // panel at its side shows the level's picture (pictures/<name>.png, the player's own screenshots),
 // whether it is reached, and in Super Mario Sunshine its Shines, coin record and a few words.
+#include <cstddef>
 #include <sms_mod.hpp>
 
 #include <ctype.h>
@@ -225,6 +226,7 @@ struct MapTeleport : sms::Mod {
 	std::vector<std::vector<std::string> > levelMissing;
 	int levelSel = 0, levelTop = 0;
 	int levelsKey = -1;
+	int afterShineKey = -1; // the keyboard's key for After a Shine (key.after_shine; the port's Q is X too)
 	std::map<std::string, SmsImage> pictures; // each level's picture (0: none), loaded once
 	int lastDir = 0;
 	double nextRepeat = 0;
@@ -254,8 +256,33 @@ struct MapTeleport : sms::Mod {
 		const SmsApi* a = &api();
 		return SMS_API_HAS(a, levels) && a->levels && a->levels->magic == SMS_LEVELS_MAGIC ? a->levels : nullptr;
 	}
+	// After a Shine in a custom level with episodes: its next episode, or back to Delfino Plaza (the game's
+	// api->levels set_after_shine; a game without it: none, and the page doesn't offer it)
+	const SmsLevelsApi* afterShineApi() const
+	{
+		const SmsLevelsApi* lv = levelsApi();
+		return lv && lv->size >= offsetof(SmsLevelsApi, after_shine) + sizeof lv->after_shine && lv->set_after_shine ? lv : nullptr;
+	}
+	bool afterShineNext() const { return setting("after_shine", 0) != 0; }
+	void applyAfterShine() const
+	{
+		if (const SmsLevelsApi* lv = afterShineApi())
+			lv->set_after_shine(afterShineNext() ? 1 : 0);
+	}
+	// the button that changes it (the game's X: Xbox's and GameCube's X, PlayStation's Square, Switch's Y)
+	std::string afterShineButtonName() const
+	{
+		switch (setting("prompts", 0)) {
+		case 1: return "Square";
+		case 2: return "Y";
+		case 4: return afterShineKey > 0 ? keyLabel(afterShineKey) : std::string("Q");
+		default: return "X";
+		}
+	}
+
 	void readLevels()
 	{
+		applyAfterShine();
 		levels.clear();
 		const SmsLevelsApi* lv = levelsApi();
 		if (!lv)
@@ -925,6 +952,14 @@ struct MapTeleport : sms::Mod {
 			return;
 		}
 		if (page == 1) {
+			// X: after a Shine, the level's next episode or Delfino Plaza
+			if (afterShineApi() && ((pressed & SMS_PAD_X) || key(afterShineKey))) {
+				config().set_int(handle(), "after_shine", afterShineNext() ? 0 : 1);
+				applyAfterShine();
+				info("after a Shine in a custom level: %s", afterShineNext() ? "its next episode" : "Delfino Plaza");
+				sound(SMS_SOUND_CURSOR);
+				return;
+			}
 			if (step && !levels.empty() && (dir == 1 || dir == 2)) {
 				const int was = levelSel;
 				levelSel      = dir == 1 ? (levelSel > 0 ? levelSel - 1 : 0) : (levelSel + 1 < (int)levels.size() ? levelSel + 1 : levelSel);
@@ -934,6 +969,7 @@ struct MapTeleport : sms::Mod {
 			if (back)
 				closeMap();
 			else if (choose) {
+				applyAfterShine();
 				if (levels.empty() || (levelSel < (int)levelMissing.size() && !levelMissing[levelSel].empty()) || !levelsApi()->enter(levelSel))
 					sound(SMS_SOUND_DAMAGE);
 				else {
@@ -1474,14 +1510,21 @@ struct MapTeleport : sms::Mod {
 				need += ". Download them on the launcher's Mods page.";
 				wrapText(px + 12, ly + listH - 62, panelW - 24, 11, SMS_RGB(255, 140, 120), need.c_str());
 			} else {
+				if (afterShineApi()) {
+					snprintf(line, sizeof line, "After a Shine  %s", afterShineNext() ? "Next episode" : "Delfino Plaza");
+					d.text(px + 12, ly + listH - 62, 12, SMS_RGB(255, 230, 60), SMS_TEXT_SHADOW, line);
+					snprintf(line, sizeof line, "%s changes it", afterShineButtonName().c_str());
+					d.text(px + 12, ly + listH - 46, 10, SMS_RGB(190, 190, 205), SMS_TEXT_SHADOW, line);
+				}
 				snprintf(line, sizeof line, here ? "You are here" : "%s to go there", buttonName(false).c_str());
 				d.text(px + 12, ly + listH - 26, 12, SMS_RGB(120, 230, 120), SMS_TEXT_SHADOW, line);
 			}
 		}
 
-		char help[160];
-		snprintf(help, sizeof help, "%s   %s go   %s close   %s the map", setting("prompts", 0) == 4 ? "Up and Down choose" : "Choose a level",
-		         buttonName(false).c_str(), buttonName(true).c_str(), pageButtonName().c_str());
+		char help[200];
+		snprintf(help, sizeof help, "%s   %s go   %s close   %s the map%s%s%s", setting("prompts", 0) == 4 ? "Up and Down choose" : "Choose a level",
+		         buttonName(false).c_str(), buttonName(true).c_str(), pageButtonName().c_str(), afterShineApi() ? "   " : "",
+		         afterShineApi() ? afterShineButtonName().c_str() : "", afterShineApi() ? " after a Shine" : "");
 		d.text(cw * 0.5f, ly + listH + 8, 12, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW | SMS_TEXT_CENTER, help);
 	}
 
@@ -1502,6 +1545,7 @@ struct MapTeleport : sms::Mod {
 		}
 		teleportKey = bindKey("teleport", "");
 		levelsKey   = bindKey("levels", "Tab");
+		afterShineKey = bindKey("after_shine", "");
 		closeKey    = bindKey("close", "");
 		kUp     = input().key_from_name("Up");
 		kDown   = input().key_from_name("Down");
@@ -1512,6 +1556,7 @@ struct MapTeleport : sms::Mod {
 		static const char* const kPrompts[] = {"Xbox", "PlayStation", "Switch", "GameCube", "Keyboard and mouse"};
 		optionChoice("prompts", "Button prompts for", std::vector<const char*>(kPrompts, kPrompts + 5), 0);
 		optionBool("all_levels", "Every level can be teleported to (not only the ones reached)", false);
+		optionBool("after_shine", "After a Shine in a custom level, its next episode starts", false);
 		optionBool("shadow_mario", "Go to Delfino Plaza first while Shadow Mario waits there", true);
 		optionBool("go_back", "B in the episode select goes back to where you teleported from", true);
 
@@ -1683,6 +1728,7 @@ struct MapTeleport : sms::Mod {
 
 		});
 
+		applyAfterShine(); // the game keeps no choice of its own: the saved one
 		info("loaded; %s opens the map", openKey > 0 ? input().key_name(openKey) : "(no key)");
 		return 0;
 	}

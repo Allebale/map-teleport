@@ -2414,6 +2414,11 @@ typedef struct SmsLevelsApi {
 	int (*current)(void);
 	/* Every custom level's Shines this save file has. */
 	int (*special_shines)(void);
+	/* After a Shine in a level with episodes: 1 its next episode starts (the last one's goes back as
+	   before), 0 back where Mario came from (the default). Kept until changed, not saved: set it at
+	   load. Check size (offsetof) before using these two. */
+	void (*set_after_shine)(int next_episode);
+	int (*after_shine)(void);
 } SmsLevelsApi;
 
 struct SmsApi {
