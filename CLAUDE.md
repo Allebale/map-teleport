@@ -18,4 +18,8 @@
 
 - **Custom levels in Super Mario Eclipse:** going to one from the Custom levels page works, but its Shine was saved
   as a regular Shine (the game's ext/levels flag sandbox doesn't hold in the Eclipse build). Make them fully work there.
+- **Episode select in Super Mario Eclipse:** a custom level with episodes (the Arcade 2 levels, Christmas Mountain)
+  crashes Eclipse on its episode select: the Better Sunshine Engine's constructExPaneForSelectScreen (bse/src/area.cpp
+  211) panics for an area with no pane ID (area 11). Give area 11 one in the game's Eclipse glue, or keep BSE's
+  select-screen hook out of extension areas (Nov 27 log).
 - **PlayStation prompts:** "Triangle custom levels" should show the symbol (△), as X and O are drawn.
