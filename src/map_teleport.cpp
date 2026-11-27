@@ -962,7 +962,9 @@ struct MapTeleport : sms::Mod {
 			}
 			if (step && !levels.empty() && (dir == 1 || dir == 2)) {
 				const int was = levelSel;
-				levelSel      = dir == 1 ? (levelSel > 0 ? levelSel - 1 : 0) : (levelSel + 1 < (int)levels.size() ? levelSel + 1 : levelSel);
+				// past the last level: the first again, and above the first the last
+				const int n   = (int)levels.size();
+				levelSel      = dir == 1 ? (levelSel + n - 1) % n : (levelSel + 1) % n;
 				if (levelSel != was)
 					sound(SMS_SOUND_CURSOR);
 			}
