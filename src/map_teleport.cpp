@@ -956,7 +956,7 @@ struct MapTeleport : sms::Mod {
 			if (afterShineApi() && ((pressed & SMS_PAD_X) || key(afterShineKey))) {
 				config().set_int(handle(), "after_shine", afterShineNext() ? 0 : 1);
 				applyAfterShine();
-				info("after a Shine in a custom level: %s", afterShineNext() ? "its next episode" : "Delfino Plaza");
+				info("custom levels: %s", afterShineNext() ? "the next Shine after a Shine, the stage again after a lost life" : "Delfino Plaza after a Shine or a lost life");
 				sound(SMS_SOUND_CURSOR);
 				return;
 			}
@@ -1511,9 +1511,11 @@ struct MapTeleport : sms::Mod {
 				wrapText(px + 12, ly + listH - 62, panelW - 24, 11, SMS_RGB(255, 140, 120), need.c_str());
 			} else {
 				if (afterShineApi()) {
-					snprintf(line, sizeof line, "After a Shine  %s", afterShineNext() ? "Next episode" : "Delfino Plaza");
+					snprintf(line, sizeof line, "After a Shine  %s", afterShineNext() ? "Next Shine" : "Delfino Plaza");
+					d.text(px + 12, ly + listH - 78, 12, SMS_RGB(255, 230, 60), SMS_TEXT_SHADOW, line);
+					snprintf(line, sizeof line, "Losing a life  %s", afterShineNext() ? "Start again" : "Delfino Plaza");
 					d.text(px + 12, ly + listH - 62, 12, SMS_RGB(255, 230, 60), SMS_TEXT_SHADOW, line);
-					snprintf(line, sizeof line, "%s changes it", afterShineButtonName().c_str());
+					snprintf(line, sizeof line, "%s changes these", afterShineButtonName().c_str());
 					d.text(px + 12, ly + listH - 46, 10, SMS_RGB(190, 190, 205), SMS_TEXT_SHADOW, line);
 				}
 				snprintf(line, sizeof line, here ? "You are here" : "%s to go there", buttonName(false).c_str());
@@ -1524,7 +1526,7 @@ struct MapTeleport : sms::Mod {
 		char help[200];
 		snprintf(help, sizeof help, "%s   %s go   %s close   %s the map%s%s%s", setting("prompts", 0) == 4 ? "Up and Down choose" : "Choose a level",
 		         buttonName(false).c_str(), buttonName(true).c_str(), pageButtonName().c_str(), afterShineApi() ? "   " : "",
-		         afterShineApi() ? afterShineButtonName().c_str() : "", afterShineApi() ? " after a Shine" : "");
+		         afterShineApi() ? afterShineButtonName().c_str() : "", afterShineApi() ? " what comes next" : "");
 		d.text(cw * 0.5f, ly + listH + 8, 12, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW | SMS_TEXT_CENTER, help);
 	}
 
@@ -1556,7 +1558,7 @@ struct MapTeleport : sms::Mod {
 		static const char* const kPrompts[] = {"Xbox", "PlayStation", "Switch", "GameCube", "Keyboard and mouse"};
 		optionChoice("prompts", "Button prompts for", std::vector<const char*>(kPrompts, kPrompts + 5), 0);
 		optionBool("all_levels", "Every level can be teleported to (not only the ones reached)", false);
-		optionBool("after_shine", "After a Shine in a custom level, its next episode starts", false);
+		optionBool("after_shine", "Custom levels go on to the next Shine and start again after a lost life", false);
 		optionBool("shadow_mario", "Go to Delfino Plaza first while Shadow Mario waits there", true);
 		optionBool("go_back", "B in the episode select goes back to where you teleported from", true);
 
