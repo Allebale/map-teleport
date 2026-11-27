@@ -221,6 +221,8 @@ struct MapTeleport : sms::Mod {
 	// the Custom levels page (the game's api->levels): the levels installed, the one chosen
 	int page = 0; // 0 the map, 1 custom levels
 	std::vector<SmsLevelInfo> levels;
+	// what each level needs and the player lacks: "Christmas Additions 1.8.1" (none: it can be entered)
+	std::vector<std::vector<std::string> > levelMissing;
 	int levelSel = 0, levelTop = 0;
 	int levelsKey = -1;
 	std::map<std::string, SmsImage> pictures; // each level's picture (0: none), loaded once
@@ -267,6 +269,86 @@ struct MapTeleport : sms::Mod {
 		}
 		if (levelSel >= (int)levels.size())
 			levelSel = levels.empty() ? 0 : (int)levels.size() - 1;
+		levelMissing.clear();
+		for (size_t i = 0; i < levels.size(); i++)
+			levelMissing.push_back(missingMods(levels[i]));
+	}
+	// a dotted version's parts, compared: "1.10.0" is newer than "1.9.2"
+	static bool olderThan(const std::string& have, const std::string& need)
+	{
+		int a[4] = {0, 0, 0, 0}, b[4] = {0, 0, 0, 0};
+		sscanf(have.c_str(), "%d.%d.%d.%d", &a[0], &a[1], &a[2], &a[3]);
+		sscanf(need.c_str(), "%d.%d.%d.%d", &b[0], &b[1], &b[2], &b[3]);
+		for (int i = 0; i < 4; i++)
+			if (a[i] != b[i])
+				return a[i] < b[i];
+		return false;
+	}
+	// a mod's version, from its mod.ini beside this mod's folder (the launcher keeps them together); "" not known
+	std::string modVersion(const std::string& id)
+	{
+		std::string dir = core().mod_dir ? core().mod_dir(handle()) : "";
+		const size_t cut = dir.find_last_of("/\\");
+		if (cut == std::string::npos)
+			return "";
+		FILE* f = fopen((dir.substr(0, cut) + "/" + id + "/mod.ini").c_str(), "r");
+		if (!f)
+			return "";
+		char line[256];
+		std::string version;
+		while (fgets(line, sizeof line, f)) {
+			std::string t = line;
+			const size_t eq = t.find('=');
+			if (eq == std::string::npos)
+				continue;
+			std::string k = t.substr(0, eq), v = t.substr(eq + 1);
+			while (!k.empty() && (k[k.size() - 1] == ' ' || k[k.size() - 1] == '\t'))
+				k.erase(k.size() - 1);
+			while (!v.empty() && (v[0] == ' ' || v[0] == '\t'))
+				v.erase(0, 1);
+			while (!v.empty() && (v[v.size() - 1] == '\n' || v[v.size() - 1] == '\r' || v[v.size() - 1] == ' '))
+				v.erase(v.size() - 1);
+			if (k == "version")
+				version = v;
+		}
+		fclose(f);
+		return version;
+	}
+	// The mods a level needs (its level.ini's modN = id|oldest version|name, the World editor's) that
+	// aren't on, or are older: each as "Name 1.8.1"
+	std::vector<std::string> missingMods(const SmsLevelInfo& l)
+	{
+		std::vector<std::string> out;
+		FILE* f = l.folder[0] ? fopen((std::string(l.folder) + "/level.ini").c_str(), "r") : nullptr;
+		if (!f)
+			return out;
+		char line[512];
+		while (fgets(line, sizeof line, f)) {
+			std::string t = line;
+			if (t.compare(0, 3, "mod") != 0 || t.size() < 5 || t[3] < '0' || t[3] > '9')
+				continue;
+			const size_t eq = t.find('=');
+			if (eq == std::string::npos)
+				continue;
+			std::string v = t.substr(eq + 1);
+			while (!v.empty() && (v[0] == ' ' || v[0] == '\t'))
+				v.erase(0, 1);
+			while (!v.empty() && (v[v.size() - 1] == '\n' || v[v.size() - 1] == '\r' || v[v.size() - 1] == ' '))
+				v.erase(v.size() - 1);
+			const size_t a = v.find('|'), b = a == std::string::npos ? a : v.find('|', a + 1);
+			if (b == std::string::npos)
+				continue;
+			const std::string id = v.substr(0, a), need = v.substr(a + 1, b - a - 1), name = v.substr(b + 1);
+			bool ok = core().is_loaded && core().is_loaded(id.c_str());
+			if (ok && !need.empty()) {
+				const std::string have = modVersion(id);
+				ok = have.empty() || !olderThan(have, need); // (a version it can't read: let it be)
+			}
+			if (!ok)
+				out.push_back(need.empty() ? (name.empty() ? id : name) : (name.empty() ? id : name) + " " + need);
+		}
+		fclose(f);
+		return out;
 	}
 	// Super Mario Sunshine's map of its worlds (none in Super Mario Eclipse)
 	bool sunshineWorlds() const
@@ -852,7 +934,7 @@ struct MapTeleport : sms::Mod {
 			if (back)
 				closeMap();
 			else if (choose) {
-				if (levels.empty() || !levelsApi()->enter(levelSel))
+				if (levels.empty() || (levelSel < (int)levelMissing.size() && !levelMissing[levelSel].empty()) || !levelsApi()->enter(levelSel))
 					sound(SMS_SOUND_DAMAGE);
 				else {
 					info("to the custom level %s", levels[levelSel].name);
@@ -1332,7 +1414,10 @@ struct MapTeleport : sms::Mod {
 				d.rect(lx + 8, y, listW - 16, rowH - 4, on ? SMS_RGBA(255, 230, 60, 70) : SMS_RGBA(255, 255, 255, 14));
 				if (on)
 					d.rect_outline(lx + 8, y, listW - 16, rowH - 4, 2.0f, SMS_RGB(255, 230, 60));
-				d.text(lx + 18, y + 3, 14, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW, l.name);
+				const bool locked = i < (int)levelMissing.size() && !levelMissing[i].empty();
+				d.text(lx + 18, y + 3, 14, locked ? SMS_RGB(150, 150, 160) : SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW, l.name);
+				if (locked)
+					d.text(lx + listW - 20, y + 21, 9, SMS_RGB(255, 140, 120), SMS_TEXT_SHADOW | SMS_TEXT_RIGHT, "Needs mods");
 				if (l.author[0]) {
 					snprintf(line, sizeof line, "by %s", l.author);
 					d.text(lx + 18, y + 19, 10, SMS_RGB(190, 190, 205), SMS_TEXT_SHADOW, line);
@@ -1380,8 +1465,18 @@ struct MapTeleport : sms::Mod {
 			if (l.description[0])
 				y = wrapText(px + 12, y + 6, panelW - 24, 11, SMS_RGB(230, 230, 235), l.description) + 6;
 			const bool here = lv && lv->current() == levelSel;
-			snprintf(line, sizeof line, here ? "You are here" : "%s to go there", buttonName(false).c_str());
-			d.text(px + 12, ly + listH - 26, 12, SMS_RGB(120, 230, 120), SMS_TEXT_SHADOW, line);
+			const bool blocked = levelSel < (int)levelMissing.size() && !levelMissing[levelSel].empty();
+			if (blocked) {
+				// what it needs: the mods to download (the launcher's Mods page)
+				std::string need = "Needs ";
+				for (size_t m = 0; m < levelMissing[levelSel].size(); m++)
+					need += (m ? ", " : "") + levelMissing[levelSel][m];
+				need += ". Download them on the launcher's Mods page.";
+				wrapText(px + 12, ly + listH - 62, panelW - 24, 11, SMS_RGB(255, 140, 120), need.c_str());
+			} else {
+				snprintf(line, sizeof line, here ? "You are here" : "%s to go there", buttonName(false).c_str());
+				d.text(px + 12, ly + listH - 26, 12, SMS_RGB(120, 230, 120), SMS_TEXT_SHADOW, line);
+			}
 		}
 
 		char help[160];
