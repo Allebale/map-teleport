@@ -1,5 +1,15 @@
 **Map Teleport** opens a map of Isle Delfino in any level and takes Mario straight to any level your save file has reached. It works in both Super Mario Sunshine and Super Mario Eclipse.
 
+## What's new in 1.3.0
+**Mod API:** 1.8.
+
+- **Custom levels page:** press **Y** (or **Tab**) on the map to see the custom levels made with the World editor that you have installed, each with its picture and its special Shines, and go straight to one.
+- **Mods a level needs:** a level that needs mods you don't have on (or have an older version of) can't be entered, and the page says which to download.
+- **After a Shine:** **X** (Square on PlayStation, Y on Switch) chooses what comes after a Shine in a level with episodes: the next episode, or back to Delfino Plaza. Also in the Mods menu (Off).
+- Going down past the last level goes to the first, and up past the first to the last.
+- The Custom levels page needs a game that has custom levels (Allebale's game build, launcher 1.4.0 and newer). On other games the map works as before, without the page.
+- Built with the official mod SDK 1.8.0.
+
 ## What's new in 1.2.1
 **Mod API:** 1.8.
 
