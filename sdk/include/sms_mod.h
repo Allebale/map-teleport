@@ -1068,6 +1068,11 @@ typedef struct SmsCoreApi {
 	   (the lua mod hosts "lua"). One host a runtime; script mods load after
 	   every native mod, and stop before their host unloads. */
 	int (*host_runtime)(SmsMod* host, const char* runtime, SmsScriptStartFn start, SmsScriptStopFn stop, void* user);
+	/* (API 1.8; check size) Another mod loaded (on=1) or unloaded (0) for this session only: its switch in the
+	   Mods menu and the switches saved are left as they are, so the next start is as the player set it. It
+	   happens at the next frame, so is_loaded says so from then. A mod that switches one on for a while (a level
+	   that needs it) switches it off again after. 1 asked, 0 not: no such mod, or `id` is the asking mod's own. */
+	int (*set_mod_on)(SmsMod* mod, const char* id, int on);
 } SmsCoreApi;
 
 typedef struct SmsGameState {
