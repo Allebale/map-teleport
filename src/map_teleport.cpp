@@ -397,8 +397,12 @@ struct MapTeleport : sms::Mod {
 					continue;
 				}
 			}
-			if (!ok)
-				out.push_back(need.empty() ? (name.empty() ? id : name) : (name.empty() ? id : name) + " " + need);
+			if (!ok) {
+				// installed and new enough, only switched off (and a game that can't switch it on for us)
+				const std::string have = modVersion(id);
+				const bool off = !(core().is_loaded && core().is_loaded(id.c_str())) && !have.empty() && (need.empty() || !olderThan(have, need));
+				out.push_back((name.empty() ? id : name) + (off ? std::string(" (switched off)") : need.empty() ? std::string() : " " + need));
+			}
 		}
 		fclose(f);
 		return out;
@@ -1549,7 +1553,10 @@ struct MapTeleport : sms::Mod {
 				std::string need = "Needs ";
 				for (size_t m = 0; m < levelMissing[levelSel].size(); m++)
 					need += (m ? ", " : "") + levelMissing[levelSel][m];
-				need += ". Download them on the launcher's Mods page.";
+				bool allOff = true;
+				for (size_t m = 0; m < levelMissing[levelSel].size(); m++)
+					allOff = allOff && levelMissing[levelSel][m].find("(switched off)") != std::string::npos;
+				need += allOff ? ". Switch them on in the Mods menu (F1)." : ". Download them on the launcher's Mods page.";
 				wrapText(px + 12, ly + listH - 62, panelW - 24, 11, SMS_RGB(255, 140, 120), need.c_str());
 			} else {
 				if (levelSel < (int)levelOff.size() && !levelOff[levelSel].empty()) {

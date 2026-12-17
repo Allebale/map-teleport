@@ -3,7 +3,7 @@
 ## What's new in 1.3.1
 **Mod API:** 1.8.
 
-- **Mods a level needs, switched on for you:** a custom level that needs a mod you have installed but switched off now switches it on when you go there, and off again once you leave the level. Your Mods menu settings stay as they were. Needs Allebale's game build from Dec 17 or newer; with an older game such a level still says which mods to switch on.
+- **Mods a level needs, switched on for you:** a custom level that needs a mod you have installed but switched off now switches it on when you go there, and off again once you leave the level. Your Mods menu settings stay as they were. Needs Allebale's game build from Dec 17 or newer; with an older game the page says to switch the mod on in the Mods menu (F1).
 
 ## What's new in 1.3.0
 **Mod API:** 1.8.
