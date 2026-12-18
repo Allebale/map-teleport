@@ -222,6 +222,7 @@ struct MapTeleport : sms::Mod {
 	// the Custom levels page (the game's api->levels): the levels installed, the one chosen
 	int page = 0; // 0 the map, 1 custom levels
 	std::vector<SmsLevelInfo> levels;
+	std::vector<std::pair<float, int> > levelRating; // each level's players' rating (average, votes; 0 votes: none), rating.txt the launcher writes
 	// what each level needs and the player lacks: "Christmas Additions 1.8.1" (none: it can be entered)
 	std::vector<std::vector<std::string> > levelMissing;
 	// The mods a level needs that are installed but switched off (each its id and name): switched on as Mario goes there
@@ -312,8 +313,20 @@ struct MapTeleport : sms::Mod {
 		}
 		if (levelSel >= (int)levels.size())
 			levelSel = levels.empty() ? 0 : (int)levels.size() - 1;
-		levelMissing.clear(), levelOff.clear();
+		levelMissing.clear(), levelOff.clear(), levelRating.clear();
 		for (size_t i = 0; i < levels.size(); i++) {
+			float avg = 0;
+			int votes = 0;
+			if (FILE* f = fopen((std::string(levels[i].folder) + "/rating.txt").c_str(), "r")) {
+				char word[16];
+				float v;
+				while (fscanf(f, "%15s %f", word, &v) == 2) {
+					if (!strcmp(word, "average")) avg = v;
+					else if (!strcmp(word, "count")) votes = (int)v;
+				}
+				fclose(f);
+			}
+			levelRating.push_back(std::make_pair(avg, avg > 0 ? votes : 0));
 			levelOff.push_back(std::vector<std::pair<std::string, std::string> >());
 			levelMissing.push_back(missingMods(levels[i], &levelOff.back()));
 		}
@@ -1500,8 +1513,11 @@ struct MapTeleport : sms::Mod {
 				d.text(lx + 18, y + 3, 14, locked ? SMS_RGB(150, 150, 160) : SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW, l.name);
 				if (locked)
 					d.text(lx + listW - 20, y + 21, 9, SMS_RGB(255, 140, 120), SMS_TEXT_SHADOW | SMS_TEXT_RIGHT, "Needs mods");
-				if (l.author[0]) {
-					snprintf(line, sizeof line, "by %s", l.author);
+				if (l.author[0] || (i < (int)levelRating.size() && levelRating[i].second > 0)) {
+					if (i < (int)levelRating.size() && levelRating[i].second > 0)
+						snprintf(line, sizeof line, l.author[0] ? "by %s   Rated %.1f" : "%sRated %.1f", l.author, levelRating[i].first);
+					else
+						snprintf(line, sizeof line, "by %s", l.author);
 					d.text(lx + 18, y + 19, 10, SMS_RGB(190, 190, 205), SMS_TEXT_SHADOW, line);
 				}
 				if (l.shines > 0)
@@ -1542,6 +1558,12 @@ struct MapTeleport : sms::Mod {
 			if (l.blue_coins > 0) {
 				snprintf(line, sizeof line, "Blue coins  %d of %d", l.got_blue_coins, l.blue_coins);
 				d.text(px + 12, y, 12, SMS_RGB(150, 190, 255), SMS_TEXT_SHADOW, line);
+				y += 22;
+			}
+			if (levelSel < (int)levelRating.size() && levelRating[levelSel].second > 0) {
+				snprintf(line, sizeof line, "Rating  %.1f of 5  (%d %s)", levelRating[levelSel].first, levelRating[levelSel].second,
+				         levelRating[levelSel].second == 1 ? "vote" : "votes");
+				d.text(px + 12, y, 12, SMS_RGB(255, 200, 90), SMS_TEXT_SHADOW, line);
 				y += 22;
 			}
 			if (l.description[0])
