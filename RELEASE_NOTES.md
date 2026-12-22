@@ -1,5 +1,7 @@
-## Map Teleport 1.4.0
+## Map Teleport 1.4.1
 **Mod API:** 1.8.
+
+- **A custom level's music can start with an intro:** it then goes on in its loop, without the intro every time.
 
 - **A custom level's own music:** level hacks installed with the launcher's **Install a level patch (.xdelta)** play their own music in the right stages. Needs Allebale's game build.
 - **Yoshi's eggs in those levels:** they are there as in the hack, whatever Shines you have in the level.

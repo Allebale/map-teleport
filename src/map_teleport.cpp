@@ -283,12 +283,14 @@ struct MapTeleport : sms::Mod {
 	int afterShineKey = -1; // the keyboard's key for After a Shine (key.after_shine; the port's Q is X too)
 	std::map<std::string, SmsImage> pictures; // each level's picture (0: none), loaded once
 	// The custom level Mario is in, as its level.ini asks (the launcher writes these for level hacks): stageN_music, the
-	// track in its folder that stage plays in place of the game's music, stageN_music_volume (percent), and yoshi_egg = 1,
+	// track in its folder that stage plays in place of the game's music, stageN_music_volume (percent), stageN_music_loop
+	// (the sample it goes back to at its end, its start if not said), and yoshi_egg = 1,
 	// Yoshi's eggs there whatever Shines the level's own save has. Looked up once a stage, when first asked for.
 	int stageEpisode = -1;    // the stage of the level loading or playing
 	bool stageLooked = false; // looked up for it
 	std::string stageTrack;
 	float stageVolume = 1;
+	int stageLoop = 0;        // the sample the track goes back to at its end (stageN_music_loop)
 	bool stageEgg = false, trackOn = false;
 	uint32_t stageMusic = 0;  // the game's own music for the stage, left out while the track plays
 	const AudioWithMusic* musicApi() const
@@ -303,7 +305,7 @@ struct MapTeleport : sms::Mod {
 	{
 		if (stageLooked)
 			return;
-		stageLooked = true, stageTrack.clear(), stageVolume = 1, stageEgg = false;
+		stageLooked = true, stageTrack.clear(), stageVolume = 1, stageLoop = 0, stageEgg = false;
 		const SmsLevelsApi* lv = levelsApi();
 		if (!lv || stageEpisode < 0 || lv->count() <= 0) // (count: the game's list read again, for current)
 			return;
@@ -315,9 +317,10 @@ struct MapTeleport : sms::Mod {
 		FILE* f = fopen((std::string(l.folder) + "/level.ini").c_str(), "r");
 		if (!f)
 			return;
-		char line[512], track[32], volume[40];
+		char line[512], track[32], volume[40], loop[40];
 		snprintf(track, sizeof track, "stage%d_music", stageEpisode);
 		snprintf(volume, sizeof volume, "stage%d_music_volume", stageEpisode);
+		snprintf(loop, sizeof loop, "stage%d_music_loop", stageEpisode);
 		while (fgets(line, sizeof line, f)) {
 			char key[64], value[256];
 			if (sscanf(line, " %63[^= ] = %255[^\r\n]", key, value) != 2)
@@ -326,6 +329,8 @@ struct MapTeleport : sms::Mod {
 				stageTrack = std::string(l.folder) + "/" + value;
 			else if (!strcmp(key, volume))
 				stageVolume = fminf(fmaxf((float)atof(value) / 100.0f, 0.0f), 1.0f);
+			else if (!strcmp(key, loop))
+				stageLoop = atoi(value) > 0 ? atoi(value) : 0;
 			else if (!strcmp(key, "yoshi_egg"))
 				stageEgg = atoi(value) != 0;
 		}
@@ -339,7 +344,7 @@ struct MapTeleport : sms::Mod {
 		if (trackOn || stageTrack.empty())
 			return;
 		const std::vector<int16_t> pcm = readStream(stageTrack); // (the game keeps a copy)
-		trackOn = pcm.size() >= 4 && musicApi()->play_music(&pcm[0], (int)(pcm.size() / 2), kStreamRate, 0, stageVolume) != 0;
+		trackOn = pcm.size() >= 4 && musicApi()->play_music(&pcm[0], (int)(pcm.size() / 2), kStreamRate, stageLoop < (int)(pcm.size() / 2) ? stageLoop : 0, stageVolume) != 0;
 		if (trackOn)
 			info("music: %s, %d s", stageTrack.c_str(), (int)(pcm.size() / 2 / kStreamRate));
 		else
