@@ -18,6 +18,7 @@
 #include <ctype.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <algorithm>
@@ -194,6 +195,42 @@ struct Place {
 	std::vector<Entry> entries;
 };
 
+// A custom level's own music: a GameCube disc stream (DTK ADPCM, .adp: 32-byte blocks of 28 stereo samples, 48,000 a
+// second), as level hacks bring them, made 16-bit stereo PCM. Empty when it can't be read.
+const int kStreamRate = 48000;
+std::vector<int16_t> readStream(const std::string& path)
+{
+	std::vector<int16_t> out;
+	FILE* f = fopen(path.c_str(), "rb");
+	if (!f)
+		return out;
+	static const int kFilter[4][2] = {{0, 0}, {60, 0}, {115, -52}, {98, -55}};
+	unsigned char block[32];
+	int last[2][2] = {{0, 0}, {0, 0}}; // each side's two samples before, in 26.6
+	const size_t kMost = (size_t)kStreamRate * 2 * 599; // (the game takes ten minutes)
+	while (out.size() < kMost && fread(block, 1, 32, f) == 32)
+		for (int i = 0; i < 28; i++)
+			for (int side = 0; side < 2; side++) {
+				const int head = block[side], byte = block[4 + i], shift = head & 15;
+				int sample = side ? byte >> 4 : byte & 15;
+				sample = (sample >= 8 ? sample - 16 : sample) * 4096;
+				int before = (last[side][0] * kFilter[head >> 4 & 3][0] + last[side][1] * kFilter[head >> 4 & 3][1] + 32) >> 6;
+				before = before > 0x1fffff ? 0x1fffff : before < -0x200000 ? -0x200000 : before;
+				const int now = (sample >> shift) * 64 + before;
+				last[side][1] = last[side][0], last[side][0] = now;
+				const int pcm = now >> 6;
+				out.push_back((int16_t)(pcm > 32767 ? 32767 : pcm < -32768 ? -32768 : pcm));
+			}
+	fclose(f);
+	return out;
+}
+// The game's audio->play_music (Allebale's game; its place is right after this SDK's SmsAudioApi): music of a mod's own.
+struct AudioWithMusic {
+	SmsAudioApi audio;
+	int (*play_music)(const int16_t* lr, int frames, int rate, int loop_from, float volume);
+};
+const uint32_t kMusicShineGet = 0x8001000Au, kMusicMiss = 0x8001000Cu, kMusicGameOver = 0x80010028u; // MSD_BGM_*
+
 } // namespace
 
 struct MapTeleport : sms::Mod {
@@ -245,6 +282,77 @@ struct MapTeleport : sms::Mod {
 	int levelsKey = -1;
 	int afterShineKey = -1; // the keyboard's key for After a Shine (key.after_shine; the port's Q is X too)
 	std::map<std::string, SmsImage> pictures; // each level's picture (0: none), loaded once
+	// The custom level Mario is in, as its level.ini asks (the launcher writes these for level hacks): stageN_music, the
+	// track in its folder that stage plays in place of the game's music, stageN_music_volume (percent), and yoshi_egg = 1,
+	// Yoshi's eggs there whatever Shines the level's own save has. Looked up once a stage, when first asked for.
+	int stageEpisode = -1;    // the stage of the level loading or playing
+	bool stageLooked = false; // looked up for it
+	std::string stageTrack;
+	float stageVolume = 1;
+	bool stageEgg = false, trackOn = false;
+	uint32_t stageMusic = 0;  // the game's own music for the stage, left out while the track plays
+	const AudioWithMusic* musicApi() const
+	{
+		const SmsApi* a = &api();
+		if (!SMS_API_HAS(a, audio) || !a->audio || a->audio->size < offsetof(AudioWithMusic, play_music) + sizeof(void*))
+			return nullptr;
+		const AudioWithMusic* m = reinterpret_cast<const AudioWithMusic*>(a->audio);
+		return m->play_music ? m : nullptr;
+	}
+	void stageLook()
+	{
+		if (stageLooked)
+			return;
+		stageLooked = true, stageTrack.clear(), stageVolume = 1, stageEgg = false;
+		const SmsLevelsApi* lv = levelsApi();
+		if (!lv || stageEpisode < 0 || lv->count() <= 0) // (count: the game's list read again, for current)
+			return;
+		SmsLevelInfo l = SmsLevelInfo();
+		l.size = sizeof l;
+		const int index = lv->current();
+		if (index < 0 || !lv->info(index, &l) || !l.folder[0])
+			return;
+		FILE* f = fopen((std::string(l.folder) + "/level.ini").c_str(), "r");
+		if (!f)
+			return;
+		char line[512], track[32], volume[40];
+		snprintf(track, sizeof track, "stage%d_music", stageEpisode);
+		snprintf(volume, sizeof volume, "stage%d_music_volume", stageEpisode);
+		while (fgets(line, sizeof line, f)) {
+			char key[64], value[256];
+			if (sscanf(line, " %63[^= ] = %255[^\r\n]", key, value) != 2)
+				continue;
+			if (!strcmp(key, track) && !strpbrk(value, "/\\:")) // (a file in its own folder)
+				stageTrack = std::string(l.folder) + "/" + value;
+			else if (!strcmp(key, volume))
+				stageVolume = fminf(fmaxf((float)atof(value) / 100.0f, 0.0f), 1.0f);
+			else if (!strcmp(key, "yoshi_egg"))
+				stageEgg = atoi(value) != 0;
+		}
+		fclose(f);
+		if (!stageTrack.empty() && !musicApi())
+			stageTrack.clear(), info("%s has music of its own, but this game can't play it", l.name);
+	}
+	void trackStart()
+	{
+		stageLook();
+		if (trackOn || stageTrack.empty())
+			return;
+		const std::vector<int16_t> pcm = readStream(stageTrack); // (the game keeps a copy)
+		trackOn = pcm.size() >= 4 && musicApi()->play_music(&pcm[0], (int)(pcm.size() / 2), kStreamRate, 0, stageVolume) != 0;
+		if (trackOn)
+			info("music: %s, %d s", stageTrack.c_str(), (int)(pcm.size() / 2 / kStreamRate));
+		else
+			info("music: could not play %s", stageTrack.c_str()), stageTrack.clear();
+	}
+	void trackStop()
+	{
+		if (trackOn && musicApi())
+			musicApi()->play_music(nullptr, 0, 0, 0, 0);
+		trackOn = false;
+	}
+	void stageForget(int episode) { trackStop(), stageEpisode = episode, stageLooked = false, stageTrack.clear(), stageEgg = false, stageMusic = 0; }
+
 	int lastDir = 0;
 	double nextRepeat = 0;
 	uint16_t prevHeld = 0;
@@ -1719,6 +1827,33 @@ struct MapTeleport : sms::Mod {
 				loadVisited(g.save_file);
 			if (visited.insert(std::make_pair(s.area, s.episode)).second)
 				saveVisited();
+		});
+		// a custom level's own music and Yoshi's eggs (stageLook)
+		on<SmsEvStageLoading>(SMS_EV_STAGE_LOADING, [this](SmsEvStageLoading& l) { stageForget(l.episode); }, SMS_PRIORITY_LATE);
+		on<SmsEvStage>(SMS_EV_STAGE_LEAVING, [this](SmsEvStage&) { stageForget(-1); });
+		on<SmsEvStage>(SMS_EV_STAGE_START, [this](SmsEvStage&) { trackStart(); }); // (a stage whose own music never starts)
+		on<SmsEvMusic>(SMS_EV_MUSIC, [this](SmsEvMusic& m) -> int {
+			if (!m.start || stageEpisode < 0)
+				return SMS_CONTINUE;
+			// the Shine's fanfare and a lost life's are the game's: the track ends for them, as the stage does
+			if (m.id == kMusicShineGet || m.id == kMusicMiss || m.id == kMusicGameOver) {
+				if (trackOn)
+					trackStop(), stageTrack.clear();
+				return SMS_CONTINUE;
+			}
+			trackStart();
+			if (!trackOn)
+				return SMS_CONTINUE;
+			if (!stageMusic)
+				stageMusic = m.id;
+			return m.id == stageMusic ? SMS_CANCEL : SMS_CONTINUE;
+		});
+		on<SmsEvYoshiEgg>(SMS_EV_YOSHI_EGG, [this](SmsEvYoshiEgg& e) {
+			if (e.kind != SMS_EGG_STAGE)
+				return;
+			stageLook();
+			if (stageEgg)
+				e.present = 1;
 		});
 		// the game (and the other mods) see no controller while the map is up, and after it until
 		// everything is let go (input->capture also kept the keyboard's key-ups from the game: a key

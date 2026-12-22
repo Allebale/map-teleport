@@ -1,8 +1,14 @@
-## Map Teleport 1.3.2
+## Map Teleport 1.4.0
+**Mod API:** 1.8.
 
-- **Custom levels**: each level's players' rating (from the launcher's Levels page) is shown beside it and in its panel. Needs the newest launcher.
+- **A custom level's own music:** level hacks installed with the launcher's **Install a level patch (.xdelta)** play their own music in the right stages. Needs Allebale's game build.
+- **Yoshi's eggs in those levels:** they are there as in the hack, whatever Shines you have in the level.
 
 **Map Teleport** opens a map of Isle Delfino in any level and takes Mario straight to any level your save file has reached. It works in both Super Mario Sunshine and Super Mario Eclipse.
+
+## What's new in 1.3.2
+
+- **Custom levels**: each level's players' rating (from the launcher's Levels page) is shown beside it and in its panel. Needs the newest launcher.
 
 ## What's new in 1.3.1
 **Mod API:** 1.8.
