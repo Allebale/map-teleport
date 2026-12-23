@@ -1,7 +1,7 @@
-## Map Teleport 1.4.5
+## Map Teleport 1.4.6
 **Mod API:** 1.8.
 
-- **Fixed the game crashing when teleporting to Peach's Castle in Super Mario Eclipse.**
+- **Fixed the game crashing when teleporting to Peach's Castle or the island's junction rooms in Super Mario Eclipse.**
 
 ## Map Teleport 1.4.4
 **Mod API:** 1.8.

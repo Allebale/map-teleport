@@ -852,14 +852,19 @@ struct MapTeleport : sms::Mod {
 						go = p.entries[i];
 			// no episode named: the game opens a world's episode select (TMarDirector::moveStage), picks the
 			// plaza's, the hotel's and the park's by the story, and takes any other level's first
+			const int ownEpisode = go.episode;
 			go.episode = kStoryEpisode;
-			// Super Mario Eclipse's hubs with no episode select of its own: the select the game would open for one has no
-			// pane for it, and building it crashed the game. The Daisy Cruiser (area 68) is entered at episode 0, Peach's
-			// Castle (77) at episode 2, as Eclipse's Exit Area from its paintings leads (assignExitAreaDestination)
+			// Super Mario Eclipse's places whose episode select has no pane in its screen (select.szs's
+			// scenario_select_1.blo has none for dc_0, pc_0, ij_0): the select the game would open for one crashed the
+			// game. The Daisy Cruiser (area 68) is entered at episode 0, Peach's Castle (77) at episode 2, as Eclipse's
+			// Exit Area from its paintings leads (assignExitAreaDestination), the island's junction rooms (78, an
+			// episode a room) at the room been to
 			if (!sunshineWorlds() && go.area == 68)
 				go.episode = 0;
 			if (!sunshineWorlds() && go.area == 77)
 				go.episode = 2;
+			if (!sunshineWorlds() && go.area == 78)
+				go.episode = ownEpisode >= 0 && ownEpisode < kStoryEpisode ? ownEpisode : 0;
 			p.entries.assign(1, go);
 		}
 		places.clear();
@@ -988,6 +993,7 @@ struct MapTeleport : sms::Mod {
 	static const int kAirstrip = 20;
 	int airstripFrames = 0;       // frames left in which the count reads 240
 	int32_t airstripShines = -1;  // the real count while it reads 240
+	bool airstripTold = false;    // said so in the log, this stage
 	void airstripRestore()
 	{
 		if (airstripShines >= 0 && game().flag_set)
@@ -1828,6 +1834,7 @@ struct MapTeleport : sms::Mod {
 		on<SmsEvStage>(SMS_EV_STAGE_LOADED, [this](SmsEvStage& s) {
 			airstripRestore();
 			airstripFrames = vacationOver() && s.area == kAirstrip ? 60 : 0;
+			airstripTold = false;
 		});
 		on<SmsEvScriptCall>(SMS_EV_SCRIPT_CALL, [this](SmsEvScriptCall& c) {
 			airstripRestore();
@@ -1835,7 +1842,8 @@ struct MapTeleport : sms::Mod {
 				const int32_t now = game().flag_get(0x40000u);
 				if (now < 240) {
 					airstripShines = now, game().flag_set(0x40000u, 240);
-					info("Mario's vacation is over: the airstrip's script reads 240 Shines (the plane home is there)");
+					if (!airstripTold)
+						airstripTold = true, info("Mario's vacation is over: the airstrip's script reads 240 Shines (the plane home is there)");
 				}
 			}
 		});
