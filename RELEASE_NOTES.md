@@ -1,3 +1,8 @@
+## Map Teleport 1.4.3
+**Mod API:** 1.8.
+
+- **Mario's vacation can be over without all 240 Shines** (Super Mario Eclipse): a setting, Off. Delfino Plaza is then as with all 240 Shines: Peach and the Toads gather there to take Mario home to Peach's Castle, and Isle Delfino can still be gone back to.
+
 ## Map Teleport 1.4.2
 **Mod API:** 1.8.
 

@@ -973,7 +973,12 @@ struct MapTeleport : sms::Mod {
 		const bool yoshi = g.flag_get(0x1038Fu) != 0, turbo = g.flag_get(0x10367u) != 0, rocket = g.flag_get(0x10366u) != 0;
 		return (!yoshi && g.has_shine(33)) || (!turbo && yoshi && shines >= 25) || (!rocket && turbo && shines >= 30);
 	}
-	bool shadowMarioFirst() const { return setting("shadow_mario", 1) != 0 && shadowMarioWaits(); }
+	// Super Mario Eclipse: Mario's vacation over without all 240 Shines (setting vacation_over). With all of them the game
+	// makes Delfino Plaza its episode 3 (getScenarioForLateDolpic): Peach and the Toads gather there to take Mario home to
+	// Peach's Castle, and it stays the plaza's episode after, so Isle Delfino can still be gone back to
+	bool vacationOver() const { return !sunshineWorlds() && setting("vacation_over", 0) != 0; }
+	static const int kPlazaHome = 3;
+	bool shadowMarioFirst() const { return setting("shadow_mario", 1) != 0 && !vacationOver() && shadowMarioWaits(); }
 
 	void teleport(Entry e)
 	{
@@ -1755,6 +1760,7 @@ struct MapTeleport : sms::Mod {
 		optionBool("all_levels", "Every level can be teleported to (not only the ones reached)", false);
 		optionBool("after_shine", "Custom levels go on to the next Shine and start again after a lost life", false);
 		optionBool("shadow_mario", "Go to Delfino Plaza first while Shadow Mario waits there", true);
+		optionBool("vacation_over", "Super Mario Eclipse Mario's vacation is over without all 240 Shines", false);
 		optionBool("go_back", "B in the episode select goes back to where you teleported from", true);
 
 		const SmsGameState st = state();
@@ -1796,6 +1802,13 @@ struct MapTeleport : sms::Mod {
 		});
 		// the episode select closed for going back: the stage left loads in place of the episode chosen,
 		// so none is passed through (a game without this event: warped back from it, below)
+		// Mario's vacation over (vacation_over): the plaza the game picks is the one of all 240 Shines (not its first visit's)
+		on<SmsEvStageLoading>(SMS_EV_STAGE_LOADING, [this](SmsEvStageLoading& l) {
+			if (goingBack || !vacationOver() || l.area != 1 || l.episode == 0 || l.episode == kPlazaHome || l.reason == SMS_LEAVE_STATE_LOAD)
+				return;
+			info("Mario's vacation is over: Delfino Plaza's episode %d in place of %d", kPlazaHome, l.episode);
+			l.episode = kPlazaHome;
+		});
 		on<SmsEvStageLoading>(SMS_EV_STAGE_LOADING, [this](SmsEvStageLoading& l) {
 			if (!goingBack)
 				return;
