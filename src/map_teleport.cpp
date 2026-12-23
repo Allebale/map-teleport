@@ -853,10 +853,13 @@ struct MapTeleport : sms::Mod {
 			// no episode named: the game opens a world's episode select (TMarDirector::moveStage), picks the
 			// plaza's, the hotel's and the park's by the story, and takes any other level's first
 			go.episode = kStoryEpisode;
-			// Super Mario Eclipse's Daisy Cruiser (area 68) is a hub with no episode select of its own (Eclipse enters it at
-			// episode 0): the select the game would open for it has no pane for it, and building it crashed the game
+			// Super Mario Eclipse's hubs with no episode select of its own: the select the game would open for one has no
+			// pane for it, and building it crashed the game. The Daisy Cruiser (area 68) is entered at episode 0, Peach's
+			// Castle (77) at episode 2, as Eclipse's Exit Area from its paintings leads (assignExitAreaDestination)
 			if (!sunshineWorlds() && go.area == 68)
 				go.episode = 0;
+			if (!sunshineWorlds() && go.area == 77)
+				go.episode = 2;
 			p.entries.assign(1, go);
 		}
 		places.clear();
