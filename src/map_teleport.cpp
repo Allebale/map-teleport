@@ -937,10 +937,27 @@ struct MapTeleport : sms::Mod {
 			audio().play_system_sound(id);
 	}
 
+	// In a custom level only Delfino Plaza (area 1) and Super Mario Eclipse's Peach's Castle (77) can be gone to:
+	// from a custom level the game's other places showed the custom level's Shines and opened at their first episode
+	// (Allebale, Dec 23). The Custom levels page is as ever.
+	bool inLevel = false;
+	bool closedHere(const Place& pl) const
+	{
+		if (!inLevel)
+			return false;
+		for (size_t i = 0; i < pl.areas.size(); i++)
+			if (pl.areas[i] == 1 || (!sunshineWorlds() && pl.areas[i] == 77))
+				return false;
+		return true;
+	}
+	bool goes(const Place& pl) const { return pl.open && !closedHere(pl); }
+
 	void openMap()
 	{
 		build();
 		readLevels();
+		const SmsLevelsApi* lv = levelsApi();
+		inLevel = lv && lv->count() >= 0 && lv->current() >= 0; // (count: the game's list read again, for current)
 		page = 0;
 		shown   = true;
 		lastDir = 0;
@@ -1190,7 +1207,7 @@ struct MapTeleport : sms::Mod {
 			closeMap();
 		else if (choose && sel >= 0) {
 			const Place& pl = places[sel];
-			if (!pl.open || pl.entries.empty())
+			if (!goes(pl) || pl.entries.empty())
 				sound(SMS_SOUND_DAMAGE);
 			else
 				teleport(pl.entries[0]);
@@ -1410,7 +1427,7 @@ struct MapTeleport : sms::Mod {
 		const float iw = pw - 24, ih = iw * 9.0f / 16.0f;
 		const SmsImage im = picture(pl);
 		if (im) {
-			d.image(im, px + 12, y, iw, ih, pl.open ? SMS_RGB(255, 255, 255) : SMS_RGB(110, 110, 110));
+			d.image(im, px + 12, y, iw, ih, goes(pl) ? SMS_RGB(255, 255, 255) : SMS_RGB(110, 110, 110));
 		} else {
 			d.rect(px + 12, y, iw, ih, SMS_RGBA(255, 255, 255, 18));
 			d.rect_outline(px + 12, y, iw, ih, 1.0f, SMS_RGBA(255, 255, 255, 60));
@@ -1421,9 +1438,14 @@ struct MapTeleport : sms::Mod {
 		y += ih + 10;
 
 		// reached or not, and what to press
-		d.text(px + 12, y, 12, pl.open ? SMS_RGB(140, 230, 140) : SMS_RGB(200, 200, 200), SMS_TEXT_SHADOW,
-		       pl.open ? "A to teleport here" : "Not reached yet");
+		d.text(px + 12, y, 12, goes(pl) ? SMS_RGB(140, 230, 140) : SMS_RGB(200, 200, 200), SMS_TEXT_SHADOW,
+		       closedHere(pl) ? "Not from a custom level" : pl.open ? "A to teleport here" : "Not reached yet");
 		y += 20;
+		if (closedHere(pl)) { // (from a custom level its Shines would be the level's)
+			d.text(px + 12, y, 11, SMS_RGB(200, 200, 200), SMS_TEXT_SHADOW, "Go to Delfino Plaza first");
+			d.clip_pop();
+			return;
+		}
 
 		// its Shines and coin record
 		int had = 0, total = 0, record = -1;
@@ -1565,7 +1587,7 @@ struct MapTeleport : sms::Mod {
 				d.circle_outline(x, y, pulse, 2.5f, SMS_RGB(255, 230, 60));
 			}
 			d.circle(x, y, 6.0f, SMS_RGB(60, 40, 20));
-			d.circle(x, y, 4.5f, pl.open ? SMS_RGB(230, 40, 40) : SMS_RGB(150, 150, 150));
+			d.circle(x, y, 4.5f, goes(pl) ? SMS_RGB(230, 40, 40) : SMS_RGB(150, 150, 150));
 			if (pl.open || on) {
 				const float size = on ? 13.0f : 10.0f;
 				const int flags  = SMS_TEXT_OUTLINE | (pl.onMap ? SMS_TEXT_CENTER : 0);

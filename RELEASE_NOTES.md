@@ -1,3 +1,8 @@
+## Map Teleport 1.4.7
+**Mod API:** 1.8.
+
+- **In a custom level, only Delfino Plaza and Peach's Castle can be teleported to.** The game's other places showed the custom level's Shines and always opened at their first episode from there. The others are greyed out with "Not from a custom level"; go to Delfino Plaza first. The Custom levels page works as before.
+
 ## Map Teleport 1.4.6
 **Mod API:** 1.8.
 
