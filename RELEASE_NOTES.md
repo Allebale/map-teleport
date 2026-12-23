@@ -1,3 +1,8 @@
+## Map Teleport 1.4.4
+**Mod API:** 1.8.
+
+- **Mario's vacation over: the plane home is at the airstrip** the plaza's boatman takes him to (it was only there with all 240 Shines).
+
 ## Map Teleport 1.4.3
 **Mod API:** 1.8.
 

@@ -978,6 +978,19 @@ struct MapTeleport : sms::Mod {
 	// Peach's Castle, and it stays the plaza's episode after, so Isle Delfino can still be gone back to
 	bool vacationOver() const { return !sunshineWorlds() && setting("vacation_over", 0) != 0; }
 	static const int kPlazaHome = 3;
+	// The airstrip the plaza's boatman then takes Mario to (dolpic_ex0, area 20): its script (airplane.sun) takes the plane
+	// and its warp home away under 240 Shines, reading the count with getSystemFlag(0x40000) once as the stage starts.
+	// For its first frames each getSystemFlag a script calls there reads 240, put back before the next call or frame,
+	// so nothing else sees it and the save keeps its own count.
+	static const int kAirstrip = 20;
+	int airstripFrames = 0;       // frames left in which the count reads 240
+	int32_t airstripShines = -1;  // the real count while it reads 240
+	void airstripRestore()
+	{
+		if (airstripShines >= 0 && game().flag_set)
+			game().flag_set(0x40000u, airstripShines);
+		airstripShines = -1;
+	}
 	bool shadowMarioFirst() const { return setting("shadow_mario", 1) != 0 && !vacationOver() && shadowMarioWaits(); }
 
 	void teleport(Entry e)
@@ -1809,6 +1822,21 @@ struct MapTeleport : sms::Mod {
 			info("Mario's vacation is over: Delfino Plaza's episode %d in place of %d", kPlazaHome, l.episode);
 			l.episode = kPlazaHome;
 		});
+		on<SmsEvStage>(SMS_EV_STAGE_LOADED, [this](SmsEvStage& s) {
+			airstripRestore();
+			airstripFrames = vacationOver() && s.area == kAirstrip ? 60 : 0;
+		});
+		on<SmsEvScriptCall>(SMS_EV_SCRIPT_CALL, [this](SmsEvScriptCall& c) {
+			airstripRestore();
+			if (airstripFrames > 0 && c.name && !strcmp(c.name, "getSystemFlag") && game().flag_get && game().flag_set) {
+				const int32_t now = game().flag_get(0x40000u);
+				if (now < 240) {
+					airstripShines = now, game().flag_set(0x40000u, 240);
+					info("Mario's vacation is over: the airstrip's script reads 240 Shines (the plane home is there)");
+				}
+			}
+		});
+		on<SmsEvStage>(SMS_EV_STAGE_LEAVING, [this](SmsEvStage&) { airstripRestore(), airstripFrames = 0; });
 		on<SmsEvStageLoading>(SMS_EV_STAGE_LOADING, [this](SmsEvStageLoading& l) {
 			if (!goingBack)
 				return;
@@ -1936,6 +1964,9 @@ struct MapTeleport : sms::Mod {
 		on<SmsEvent>(SMS_EV_PLAYER_DAMAGE, [this](SmsEvent&) { return shown || leaving ? SMS_CANCEL : SMS_CONTINUE; });
 
 		on<SmsEvFrame>(SMS_EV_FRAME, [this](SmsEvFrame&) {
+			airstripRestore();
+			if (airstripFrames > 0)
+				airstripFrames--;
 			const SmsGameState st = state();
 			if (st.mode == SMS_MODE_STAGE)
 				trackCoins(st);
