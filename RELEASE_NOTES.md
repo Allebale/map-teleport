@@ -1,3 +1,8 @@
+## Map Teleport 1.4.2
+**Mod API:** 1.8.
+
+- **Fixed the game crashing when teleporting to the Daisy Cruiser in Super Mario Eclipse.**
+
 ## Map Teleport 1.4.1
 **Mod API:** 1.8.
 
