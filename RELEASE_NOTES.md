@@ -1,3 +1,9 @@
+## Map Teleport 1.5.0
+**Mod API:** 1.8.
+
+- **In your language: English, Français, Deutsch, Español, Italiano, Polski, Português (Brasil) and Svenska.** A new setting, Language, starts on "Same as the game", so the map follows the game's language. Its settings in the Mods menu change after a restart. The letters å, ä, ö, é, ñ, ł and so on need the newest game; an older game shows them without their marks.
+- Fixed the levels sitting in a list beside the map, without their few words, when the game was in another language.
+
 ## Map Teleport 1.4.7
 **Mod API:** 1.8.
 

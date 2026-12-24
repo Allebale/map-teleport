@@ -1231,6 +1231,13 @@ typedef struct SmsGameApi {
 	   kept, 0 not: no such actor or joint, the actor gone or hidden, the
 	   effect not in this stage, or no room for it. */
 	int (*object_particle)(SmsObject obj, uint32_t id, int joint);
+	/* (API 1.9; check size) FLUDD's balloon on the HUD with a mod's text (see the game's SDK). */
+	int (*fludd_says)(const char* text, float seconds);
+	/* (API 1.9; check size) The language the game's text is in, lower case: "en", or the language
+	   pack's code ("fr", "de", "es", "it", "pl", "pt-br", "sv"; Eclipse's end in "-eclipse"). A game with
+	   it takes UTF-8 letters of those languages in mods' text (draw->text, the Mods menu, SmsEvTalk.text,
+	   fludd_says); an older game shows them as '?'. */
+	const char* (*language)(void);
 } SmsGameApi;
 
 /* game->object_set_color's `which` (API 1.5) */

@@ -27,7 +27,13 @@
 #include <string>
 #include <vector>
 
+#include "lang.h"
+#include "translations.h"
+
 namespace {
+
+// text in the player's language (lang.h)
+const char* T(const char* en) { return lang::tr(kTranslations, sizeof kTranslations / sizeof *kTranslations, en); }
 
 // Where each level is on the map (the place of its name, a part of it in lower case), in the map's
 // own picture: 1460 x 1095, from its top left
@@ -403,7 +409,7 @@ struct MapTeleport : sms::Mod {
 	std::string afterShineButtonName() const
 	{
 		switch (setting("prompts", 0)) {
-		case 1: return "Square";
+		case 1: return T("Square");
 		case 2: return "Y";
 		case 4: return afterShineKey > 0 ? keyLabel(afterShineKey) : std::string("Q");
 		default: return "X";
@@ -667,7 +673,7 @@ struct MapTeleport : sms::Mod {
 
 	void placeOnMap(Place& p) const
 	{
-		const std::string n = lower(p.name);
+		const std::string n = lower(englishKey(p));
 		// Super Mario Eclipse's bonus levels that are old versions of these ("Beta Bianco Hills"): the list
 		static const char* const kOld[] = {"beta", "e3 ", "spaceworld", "old ", " v1"};
 		for (size_t i = 0; i < sizeof kOld / sizeof *kOld; i++)
@@ -681,6 +687,13 @@ struct MapTeleport : sms::Mod {
 			}
 	}
 
+	static std::string partLabel(int n)
+	{
+		char out[48];
+		snprintf(out, sizeof out, T("Part %d"), n);
+		return out;
+	}
+
 	std::string episodeName(int area, int episode) const
 	{
 		const SmsWorldApi* w = world();
@@ -691,7 +704,7 @@ struct MapTeleport : sms::Mod {
 			return out;
 		}
 		char out[32];
-		snprintf(out, sizeof out, "Episode %d", episode + 1);
+		snprintf(out, sizeof out, T("Episode %d"), episode + 1);
 		return out;
 	}
 
@@ -699,15 +712,15 @@ struct MapTeleport : sms::Mod {
 	std::string partName(int area, int kind) const
 	{
 		switch (area) {
-		case 7: return "Hotel Delfino";
-		case 13: return "The park";
-		case 58: return "Casino Delfino";
+		case 7: return T("Hotel Delfino");
+		case 13: return T("The park");
+		case 58: return T("Casino Delfino");
 		}
 		if (kind == SMS_AREA_SECRET)
-			return "Secret course";
+			return T("Secret course");
 		if (kind == SMS_AREA_PLAZA)
 			return areaName(area);
-		return "Another part";
+		return T("Another part");
 	}
 
 	void buildSunshine(std::map<std::string, Place>& by)
@@ -777,8 +790,8 @@ struct MapTeleport : sms::Mod {
 				for (std::set<std::pair<int, int> >::const_iterator v = visited.lower_bound(std::make_pair(a, 0));
 				     v != visited.end() && v->first == a; ++v) {
 					std::string label = a == wid ? p.name : partName(a, kind);
-					char ep[24];
-					snprintf(ep, sizeof ep, " (episode %d)", v->second + 1);
+					char ep[48];
+					snprintf(ep, sizeof ep, T(" (episode %d)"), v->second + 1);
 					Entry en = {label + ep, a, v->second};
 					p.entries.push_back(en);
 				}
@@ -807,7 +820,7 @@ struct MapTeleport : sms::Mod {
 				const int a = p.areas[i];
 				if (!areaVisited(a)) {
 					if (all) { // never been: its first episode
-						std::string label = p.areas.size() > 1 ? "Part " + std::to_string(i + 1) : p.name;
+						std::string label = p.areas.size() > 1 ? partLabel((int)i + 1) : p.name;
 						Entry en = {label, a, 0};
 						p.entries.push_back(en);
 						part++;
@@ -819,9 +832,7 @@ struct MapTeleport : sms::Mod {
 				     v != visited.end() && v->first == a; ++v) {
 					std::string label = episodeName(a, v->second);
 					if (p.areas.size() > 1) {
-						char pre[24];
-						snprintf(pre, sizeof pre, "Part %d, ", (int)i + 1);
-						label = pre + label;
+						label = partLabel((int)i + 1) + ", " + label;
 					}
 					Entry en = {label, a, v->second};
 					p.entries.push_back(en);
@@ -1089,13 +1100,26 @@ struct MapTeleport : sms::Mod {
 	std::string keyLabel(int k) const
 	{
 		const char* n = k > 0 ? input().key_name(k) : nullptr;
-		return n && *n ? std::string(n) : std::string("Not set");
+		return n && *n ? std::string(n) : std::string(T("Not set"));
 	}
 	// the button that turns the page (the game's Y), as on the player's controller
+	std::string teleportHere() const
+	{
+		char out[96];
+		snprintf(out, sizeof out, T("%s to teleport here"), buttonName(false).c_str());
+		return out;
+	}
+	// the language its text is in (setting "language", lang.h)
+	void pickLanguage() const
+	{
+		const bool has = SMS_API_HAS(&game(), language) && game().language;
+		lang::choose(setting("language", 0), has ? game().language() : nullptr, has);
+	}
+
 	std::string pageButtonName() const
 	{
 		switch (setting("prompts", 0)) {
-		case 1: return "Triangle";
+		case 1: return T("Triangle");
 		case 2: return "X";
 		case 4: return keyLabel(levelsKey);
 		default: return "Y";
@@ -1276,10 +1300,29 @@ struct MapTeleport : sms::Mod {
 		}
 	}
 	// the name a place's picture goes by: its English name for a Super Mario Sunshine world, else its own
-	std::string pictureKey(const Place& pl) const
+	std::string pictureKey(const Place& pl) const { return englishKey(pl); }
+	// a place's name in English, for its spot on the map, its picture and its words: a Super Mario Sunshine
+	// world's by its area, else its name, the Swedish Eclipse pack's names (as the game gives them, without
+	// their marks) put back in English
+	std::string englishKey(const Place& pl) const
 	{
 		const char* en = sunshineWorlds() ? englishName(pl.world) : nullptr;
-		return en ? en : pl.name;
+		if (en)
+			return en;
+		static const char* const kSwedish[][2] = {
+		    {"delfino flygfalt", "Delfino Airstrip"}, {"delfinotorget", "Delfino Plaza"}, {"bianco-kullarna", "Bianco Hills"},
+		    {"ricco hamn", "Ricco Harbor"}, {"gelatostranden", "Gelato Beach"}, {"pinnaparken", "Pinna Park"},
+		    {"sirenastranden", "Sirena Beach"}, {"nokiviken", "Noki Bay"}, {"piantabyn", "Pianta Village"},
+		    {"coronaberget", "Corona Mountain"}, {"ertoklippan", "Erto Rock"}, {"fyron", "Lighthouse Island"},
+		    {"krigsskeppson", "Warship Island"}, {"hotell lacrima", "Hotel Lacrima"}, {"piantagropen", "Pianta Pit"},
+		    {"daisykryssaren", "Daisy Cruiser"}, {"marios drom", "Mario's Dream"}, {"lancia fredda-topparna", "Lancia Fredda Peaks"},
+		    {"yoshibyn", "Yoshi Village"}, {"roda liljestaden", "Red Lily City"}, {"peachstranden", "Peach Beach"},
+		    {"spettro kasino", "Spettro Casino"}, {"peachs slott", "Peach's Castle"}};
+		const std::string n = lower(pl.name);
+		for (size_t i = 0; i < sizeof kSwedish / sizeof *kSwedish; i++)
+			if (n == kSwedish[i][0])
+				return kSwedish[i][1];
+		return pl.name;
 	}
 	// its picture: by the English name, or (a picture of the player's own) by the name in their language
 	SmsImage picture(const Place& pl)
@@ -1298,42 +1341,42 @@ struct MapTeleport : sms::Mod {
 			const char* text;
 		} kAbout[] = {
 		    // from the Super Mario Wiki (mariowiki.com), in the mod's words
-		    {"airstrip", "The first area. A small landing strip on islets near Delfino Plaza, where Mario finds FLUDD and faces Proto Piranha."},
-		    {"plaza", "Isle Delfino's biggest town and the hub to every level, with the Shine Gate, the Grand Pianta Statue, a lighthouse and sewers below."},
-		    {"bianco", "The first level, entered through a Rainbow M. A windmill village of Piantas, green hills and a lake with the Big Windmill. Boss, Petey Piranha."},
-		    {"ricco station", "A pathway. Its Shine comes from cleaning a red sign."},
-		    {"ricco", "A busy port of ships, the tall Ricco Tower and a building site of cranes. Bosses, Gooper Blooper and Shadow Mario."},
-		    {"gelato", "The isle's largest and sunniest beach, where mirrors keep the Sand Bird's egg warm in the Shine Tower. Bosses, Wiggler and Plungelo."},
-		    {"pinna", "An amusement park on the dolphin's tail fin, with a roller coaster, a Ferris wheel and pirate ships. Boss, Mecha-Bowser."},
-		    {"sirena", "A south coast beach, home of Hotel Delfino with its attic maze and casino. Opened by Yoshi eating a giant pineapple. Boss, King Boo."},
-		    {"noki", "The Nokis' home. A bay of cliffs and waterfalls where sprayed paintings show hidden paths. Boss, Eely-Mouth, among the most bosses of any level."},
-		    {"pianta pit", "A treetop village with Chucksters, a great tree and campfires to put out. Tramplin Stu roams the pit."},
-		    {"pianta", "The Piantas' old home, built on a giant tree over a pit. Reached by a pipe atop the Shine Gate, with the Rocket Nozzle."},
-		    {"corona", "The final level, a volcano behind Delfino Plaza, of lava and a mudboat ride. Bowser and Bowser Jr. wait at the top."},
+		    {"airstrip", N_("The first area. A small landing strip on islets near Delfino Plaza, where Mario finds FLUDD and faces Proto Piranha.")},
+		    {"plaza", N_("Isle Delfino's biggest town and the hub to every level, with the Shine Gate, the Grand Pianta Statue, a lighthouse and sewers below.")},
+		    {"bianco", N_("The first level, entered through a Rainbow M. A windmill village of Piantas, green hills and a lake with the Big Windmill. Boss, Petey Piranha.")},
+		    {"ricco station", N_("A pathway. Its Shine comes from cleaning a red sign.")},
+		    {"ricco", N_("A busy port of ships, the tall Ricco Tower and a building site of cranes. Bosses, Gooper Blooper and Shadow Mario.")},
+		    {"gelato", N_("The isle's largest and sunniest beach, where mirrors keep the Sand Bird's egg warm in the Shine Tower. Bosses, Wiggler and Plungelo.")},
+		    {"pinna", N_("An amusement park on the dolphin's tail fin, with a roller coaster, a Ferris wheel and pirate ships. Boss, Mecha-Bowser.")},
+		    {"sirena", N_("A south coast beach, home of Hotel Delfino with its attic maze and casino. Opened by Yoshi eating a giant pineapple. Boss, King Boo.")},
+		    {"noki", N_("The Nokis' home. A bay of cliffs and waterfalls where sprayed paintings show hidden paths. Boss, Eely-Mouth, among the most bosses of any level.")},
+		    {"pianta pit", N_("A treetop village with Chucksters, a great tree and campfires to put out. Tramplin Stu roams the pit.")},
+		    {"pianta", N_("The Piantas' old home, built on a giant tree over a pit. Reached by a pipe atop the Shine Gate, with the Rocket Nozzle.")},
+		    {"corona", N_("The final level, a volcano behind Delfino Plaza, of lava and a mudboat ride. Bowser and Bowser Jr. wait at the top.")},
 		    // Super Mario Eclipse's (its own guide)
-		    {"erto", "A town with a train station, a pavilion, rock pillars with tightropes and a cave tunnel."},
-		    {"lighthouse", "A lighthouse, a fruit hut, a forest path and a Blooper race through stone rings."},
-		    {"lacrima", "A hotel with a reception desk, a kitchen, an arcade and a mafia basement."},
-		    {"warship", "Pirate ships, a submarine and an underwater base with Cheep Cheep tanks."},
-		    {"fire shrine", "Corona Mountain made over, of pillars, clouds, lava and blocks. It turns back into Corona Mountain once the plaza floods."},
-		    {"giovane", "A pathway of waterfalls. Its Shine stands on a pedestal behind the lowest one."},
-		    {"crypt", "A pathway where all nine torches on the walls must be put out."},
-		    {"marea", "A pathway where a water mushroom must be ground pounded."},
-		    {"arido", "A pathway where eight flowers by the wall must be sprayed open."},
-		    {"delfino express", "A pathway where a little girl talks until a Shine appears."},
-		    {"arcobaleno", "A pathway where a pearl in a clam's mouth must be ground pounded."},
-		    {"sonnolento", "A pathway with a lamp fire to put out in the middle of the grove."},
-		    {"rugiv", "A pathway where stone statues tell their story."},
-		    {"daisy", "The hub after the game is beaten. A cruise ship sailing to seven new levels, with the FLUDDless Flight Path Peril."},
-		    {"dream", "Broken pillars, a rotating square, an arch of coins and a rainbow bridge."},
-		    {"spettro", "A casino of poker chips and card houses full of Boos."},
-		    {"vaporwave", "A vaporwave world of checkerboards and blue Cataquacks."},
-		    {"lancia", "An icy mountain with a castle, ice puzzles and a giant ice cube."},
-		    {"red lily", "A town of alleys, bubbles, a playground and a Coconut Cafe."},
-		    {"redlily", "A town of alleys, bubbles, a playground and a Coconut Cafe."},
-		    {"peach beach", "Shipping containers, a coral ring, a plaza and go-karts."},
-		    {"yoshi village", "Yoshi houses, an umbrella and a flagpole, by the cruiser."},
-		    {"peach", "The bonus hub, leading to the bonus levels."},
+		    {"erto", N_("A town with a train station, a pavilion, rock pillars with tightropes and a cave tunnel.")},
+		    {"lighthouse", N_("A lighthouse, a fruit hut, a forest path and a Blooper race through stone rings.")},
+		    {"lacrima", N_("A hotel with a reception desk, a kitchen, an arcade and a mafia basement.")},
+		    {"warship", N_("Pirate ships, a submarine and an underwater base with Cheep Cheep tanks.")},
+		    {"fire shrine", N_("Corona Mountain made over, of pillars, clouds, lava and blocks. It turns back into Corona Mountain once the plaza floods.")},
+		    {"giovane", N_("A pathway of waterfalls. Its Shine stands on a pedestal behind the lowest one.")},
+		    {"crypt", N_("A pathway where all nine torches on the walls must be put out.")},
+		    {"marea", N_("A pathway where a water mushroom must be ground pounded.")},
+		    {"arido", N_("A pathway where eight flowers by the wall must be sprayed open.")},
+		    {"delfino express", N_("A pathway where a little girl talks until a Shine appears.")},
+		    {"arcobaleno", N_("A pathway where a pearl in a clam's mouth must be ground pounded.")},
+		    {"sonnolento", N_("A pathway with a lamp fire to put out in the middle of the grove.")},
+		    {"rugiv", N_("A pathway where stone statues tell their story.")},
+		    {"daisy", N_("The hub after the game is beaten. A cruise ship sailing to seven new levels, with the FLUDDless Flight Path Peril.")},
+		    {"dream", N_("Broken pillars, a rotating square, an arch of coins and a rainbow bridge.")},
+		    {"spettro", N_("A casino of poker chips and card houses full of Boos.")},
+		    {"vaporwave", N_("A vaporwave world of checkerboards and blue Cataquacks.")},
+		    {"lancia", N_("An icy mountain with a castle, ice puzzles and a giant ice cube.")},
+		    {"red lily", N_("A town of alleys, bubbles, a playground and a Coconut Cafe.")},
+		    {"redlily", N_("A town of alleys, bubbles, a playground and a Coconut Cafe.")},
+		    {"peach beach", N_("Shipping containers, a coral ring, a plaza and go-karts.")},
+		    {"yoshi village", N_("Yoshi houses, an umbrella and a flagpole, by the cruiser.")},
+		    {"peach", N_("The bonus hub, leading to the bonus levels.")},
 		};
 		const std::string n = lower(name);
 		if (n.find("beta") != std::string::npos || n.find("e3 ") != std::string::npos || n.find("spaceworld") != std::string::npos ||
@@ -1341,7 +1384,7 @@ struct MapTeleport : sms::Mod {
 			return nullptr; // an old version of a level (Super Mario Eclipse's bonus levels)
 		for (size_t i = 0; i < sizeof kAbout / sizeof *kAbout; i++)
 			if (n.find(kAbout[i].key) != std::string::npos)
-				return kAbout[i].text;
+				return T(kAbout[i].text);
 		return nullptr;
 	}
 
@@ -1393,16 +1436,16 @@ struct MapTeleport : sms::Mod {
 		const char* dir = core().data_dir ? core().data_dir(handle()) : nullptr;
 		std::string where = std::string(dir && *dir ? dir : "%APPDATA%/sms-port/mods/map-teleport") + "/settings.ini";
 		const char* lines[] = {
-		    "Map Teleport: keyboard keys",
+		    T("Map Teleport: keyboard keys"),
 		    "",
-		    "1. Close the game, then open this file in Notepad:",
+		    T("1. Close the game, then open this file in Notepad:"),
 		    where.c_str(),
-		    "2. Add these two lines (any key names you like):",
+		    T("2. Add these two lines (any key names you like):"),
 		    "      key.teleport = Space",
 		    "      key.close = F",
-		    "3. Save the file and start the game again.",
+		    T("3. Save the file and start the game again."),
 		    "",
-		    "Until they are set, the map's prompts say Not set.     (Enter or Escape closes this)"};
+		    T("Until they are set, the map's prompts say Not set.     (Enter or Escape closes this)")};
 		float ly = y + 18;
 		for (int i = 0; i < 10; i++, ly += i == 1 ? 34 : 26)
 			d.text(x + 24, ly, i == 0 ? 20 : (i == 3 ? 12 : 15), i == 0 ? SMS_RGB(255, 200, 80) : (i == 3 || i == 5 || i == 6) ? SMS_RGB(150, 220, 255) : SMS_RGB(255, 255, 255),
@@ -1416,7 +1459,7 @@ struct MapTeleport : sms::Mod {
 		d.rect_outline(px, py, pw, ph, 2.0f, SMS_RGB(90, 60, 30));
 		float y = py + 12;
 		if (sel < 0) {
-			d.text(px + 12, y, 13, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW, "No levels yet");
+			d.text(px + 12, y, 13, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW, T("No levels yet"));
 			return;
 		}
 		const Place& pl = places[sel];
@@ -1431,7 +1474,7 @@ struct MapTeleport : sms::Mod {
 		} else {
 			d.rect(px + 12, y, iw, ih, SMS_RGBA(255, 255, 255, 18));
 			d.rect_outline(px + 12, y, iw, ih, 1.0f, SMS_RGBA(255, 255, 255, 60));
-			d.text(px + 12 + iw * 0.5f, y + ih * 0.5f - 12, 11, SMS_RGB(170, 170, 180), SMS_TEXT_SHADOW | SMS_TEXT_CENTER, "No picture yet");
+			d.text(px + 12 + iw * 0.5f, y + ih * 0.5f - 12, 11, SMS_RGB(170, 170, 180), SMS_TEXT_SHADOW | SMS_TEXT_CENTER, T("No picture yet"));
 			d.text(px + 12 + iw * 0.5f, y + ih * 0.5f + 4, 9, SMS_RGB(130, 130, 140), SMS_TEXT_SHADOW | SMS_TEXT_CENTER,
 			       pictureName(pictureKey(pl)).c_str());
 		}
@@ -1439,10 +1482,10 @@ struct MapTeleport : sms::Mod {
 
 		// reached or not, and what to press
 		d.text(px + 12, y, 12, goes(pl) ? SMS_RGB(140, 230, 140) : SMS_RGB(200, 200, 200), SMS_TEXT_SHADOW,
-		       closedHere(pl) ? "Not from a custom level" : pl.open ? "A to teleport here" : "Not reached yet");
+		       closedHere(pl) ? T("Not from a custom level") : pl.open ? teleportHere().c_str() : T("Not reached yet"));
 		y += 20;
 		if (closedHere(pl)) { // (from a custom level its Shines would be the level's)
-			d.text(px + 12, y, 11, SMS_RGB(200, 200, 200), SMS_TEXT_SHADOW, "Go to Delfino Plaza first");
+			d.text(px + 12, y, 11, SMS_RGB(200, 200, 200), SMS_TEXT_SHADOW, T("Go to Delfino Plaza first"));
 			d.clip_pop();
 			return;
 		}
@@ -1450,24 +1493,24 @@ struct MapTeleport : sms::Mod {
 		// its Shines and coin record
 		int had = 0, total = 0, record = -1;
 		if (levelRecord(pl, had, total, record)) {
-			char line[64];
+			char line[128];
 			if (total > 0)
-				snprintf(line, sizeof line, "Shines  %d of %d", had, total);
+				snprintf(line, sizeof line, T("Shines  %d of %d"), had, total);
 			else
-				snprintf(line, sizeof line, "No Shines here");
+				snprintf(line, sizeof line, "%s", T("No Shines here"));
 			d.text(px + 12, y, 12, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW, line);
 			y += 17;
 			if (record != -1) {
 				if (record >= 0)
-					snprintf(line, sizeof line, "Coin record  %d", record);
+					snprintf(line, sizeof line, T("Coin record  %d"), record);
 				else
-					snprintf(line, sizeof line, "No coin record kept here");
+					snprintf(line, sizeof line, "%s", T("No coin record kept here"));
 				d.text(px + 12, y, 12, record >= 0 ? SMS_RGB(255, 255, 255) : SMS_RGB(170, 170, 180), SMS_TEXT_SHADOW, line);
 				y += 17;
 			}
 			y += 4;
 		}
-		if (const char* a = about(pl.name))
+		if (const char* a = about(lower(englishKey(pl))))
 			y = wrapText(px + 12, y, pw - 24, 11, SMS_RGB(190, 200, 220), a);
 		d.clip_pop();
 	}
@@ -1575,7 +1618,7 @@ struct MapTeleport : sms::Mod {
 			d.circle(mx + kLand[i][0] * s, my + kLand[i][1] * s, (kLand[i][2] - 8.0f) * s, SMS_RGB(120, 180, 90));
 		// the frame and its name
 		d.rect_outline(mx, my, mapW, mapH, 3.0f, SMS_RGB(90, 60, 30));
-		d.text(mx + 12, my + 10, 22, SMS_RGB(255, 240, 200), SMS_TEXT_OUTLINE, "Isle Delfino");
+		d.text(mx + 12, my + 10, 22, SMS_RGB(255, 240, 200), SMS_TEXT_OUTLINE, T("Isle Delfino"));
 
 		// the places
 		for (size_t i = 0; i < places.size(); i++) {
@@ -1600,19 +1643,21 @@ struct MapTeleport : sms::Mod {
 		drawPanel(px, my, panelW, mapH);
 
 		// what the buttons do
-		char help[128];
+		char help[256];
 		// in the buttons of the player's own controller (setting "prompts"; the port reads every controller as
 		// the game's, its bottom face button as A and the right one as B, so a Switch controller's B is A)
-		snprintf(help, sizeof help, "%s   %s teleport   %s close", setting("prompts", 0) == 4 ? "Arrow keys move" : "Move to a level",
+		snprintf(help, sizeof help, T("%s   %s teleport   %s close"), setting("prompts", 0) == 4 ? T("Arrow keys move") : T("Move to a level"),
 		         buttonName(false).c_str(), buttonName(true).c_str());
 		std::string helpLine = help;
-		if (levelsApi())
-			helpLine += "   " + pageButtonName() + " custom levels";
+		if (levelsApi()) {
+			snprintf(help, sizeof help, T("%s custom levels"), pageButtonName().c_str());
+			helpLine += std::string("   ") + help;
+		}
 		d.text(cw * 0.5f, my + mapH + 8, 12, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW | SMS_TEXT_CENTER, helpLine.c_str());
 		if (shadowMarioFirst())
 			d.text(cw * 0.5f, my + mapH + 26, 12, SMS_RGB(255, 170, 90), SMS_TEXT_SHADOW | SMS_TEXT_CENTER,
-			       state().area == 1 ? "Shadow Mario is here in Delfino Plaza. Catch him first"
-			                         : "Shadow Mario is in Delfino Plaza. Teleporting takes you there until you catch him");
+			       state().area == 1 ? T("Shadow Mario is here in Delfino Plaza. Catch him first")
+			                         : T("Shadow Mario is in Delfino Plaza. Teleporting takes you there until you catch him"));
 	}
 
 	// the Custom levels page: the levels installed, like a list of servers, and the one chosen at the side
@@ -1651,17 +1696,17 @@ struct MapTeleport : sms::Mod {
 
 		d.rect_gradient(lx, ly, listW, listH, SMS_RGB(40, 55, 95), SMS_RGB(25, 35, 65));
 		d.rect_outline(lx, ly, listW, listH, 3.0f, SMS_RGB(90, 60, 30));
-		d.text(lx + 12, ly + 10, 22, SMS_RGB(255, 240, 200), SMS_TEXT_OUTLINE, "Custom levels");
+		d.text(lx + 12, ly + 10, 22, SMS_RGB(255, 240, 200), SMS_TEXT_OUTLINE, T("Custom levels"));
 		char line[128];
 		const SmsLevelsApi* lv = levelsApi();
-		snprintf(line, sizeof line, "Special Shines  %d", lv ? lv->special_shines() : 0);
+		snprintf(line, sizeof line, T("Special Shines  %d"), lv ? lv->special_shines() : 0);
 		d.text(lx + listW - 12, ly + 16, 13, silver, SMS_TEXT_SHADOW | SMS_TEXT_RIGHT, line);
 
 		const float rowH = 36.0f, top = ly + 46.0f;
 		const int rows = (int)((listH - 56.0f) / rowH);
 		if (levels.empty()) {
 			wrapText(lx + 16, top + 6, listW - 32, 13, SMS_RGB(220, 220, 230),
-			         "No custom levels yet. Make one in the launcher's World editor, then use Export and Custom level to put it here.");
+			         T("No custom levels yet. Make one in the launcher's World editor, then use Export and Custom level to put it here."));
 		} else {
 			if (levelSel < levelTop)
 				levelTop = levelSel;
@@ -1678,12 +1723,12 @@ struct MapTeleport : sms::Mod {
 				const bool locked = i < (int)levelMissing.size() && !levelMissing[i].empty();
 				d.text(lx + 18, y + 3, 14, locked ? SMS_RGB(150, 150, 160) : SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW, l.name);
 				if (locked)
-					d.text(lx + listW - 20, y + 21, 9, SMS_RGB(255, 140, 120), SMS_TEXT_SHADOW | SMS_TEXT_RIGHT, "Needs mods");
+					d.text(lx + listW - 20, y + 21, 9, SMS_RGB(255, 140, 120), SMS_TEXT_SHADOW | SMS_TEXT_RIGHT, T("Needs mods"));
 				if (l.author[0] || (i < (int)levelRating.size() && levelRating[i].second > 0)) {
 					if (i < (int)levelRating.size() && levelRating[i].second > 0)
-						snprintf(line, sizeof line, l.author[0] ? "by %s   Rated %.1f" : "%sRated %.1f", l.author, levelRating[i].first);
+						snprintf(line, sizeof line, l.author[0] ? T("by %s   Rated %.1f") : T("%sRated %.1f"), l.author, levelRating[i].first);
 					else
-						snprintf(line, sizeof line, "by %s", l.author);
+						snprintf(line, sizeof line, T("by %s"), l.author);
 					d.text(lx + 18, y + 19, 10, SMS_RGB(190, 190, 205), SMS_TEXT_SHADOW, line);
 				}
 				if (l.shines > 0)
@@ -1707,28 +1752,28 @@ struct MapTeleport : sms::Mod {
 			else {
 				d.rect(px + 12, ly + 12, iw, ih, SMS_RGBA(255, 255, 255, 18));
 				d.rect_outline(px + 12, ly + 12, iw, ih, 1.0f, SMS_RGBA(255, 255, 255, 60));
-				d.text(px + 12 + iw * 0.5f, ly + 12 + ih * 0.5f - 6, 11, SMS_RGB(170, 170, 180), SMS_TEXT_SHADOW | SMS_TEXT_CENTER, "No picture yet");
+				d.text(px + 12 + iw * 0.5f, ly + 12 + ih * 0.5f - 6, 11, SMS_RGB(170, 170, 180), SMS_TEXT_SHADOW | SMS_TEXT_CENTER, T("No picture yet"));
 			}
 			float y = wrapText(px + 12, ly + 12 + ih + 10, panelW - 24, 16, SMS_RGB(255, 230, 60), l.name) + 4;
 			if (l.author[0]) {
-				snprintf(line, sizeof line, "by %s", l.author);
+				snprintf(line, sizeof line, T("by %s"), l.author);
 				d.text(px + 12, y, 11, SMS_RGB(190, 190, 205), SMS_TEXT_SHADOW, line);
 				y += 18;
 			}
 			if (l.shines > 0)
-				snprintf(line, sizeof line, "Special Shines  %d of %d", l.got_shines, l.shines);
+				snprintf(line, sizeof line, T("Special Shines  %d of %d"), l.got_shines, l.shines);
 			else
-				snprintf(line, sizeof line, "Special Shines  %d", l.got_shines);
+				snprintf(line, sizeof line, T("Special Shines  %d"), l.got_shines);
 			d.text(px + 12, y + 4, 12, silver, SMS_TEXT_SHADOW, line);
 			y += 22;
 			if (l.blue_coins > 0) {
-				snprintf(line, sizeof line, "Blue coins  %d of %d", l.got_blue_coins, l.blue_coins);
+				snprintf(line, sizeof line, T("Blue coins  %d of %d"), l.got_blue_coins, l.blue_coins);
 				d.text(px + 12, y, 12, SMS_RGB(150, 190, 255), SMS_TEXT_SHADOW, line);
 				y += 22;
 			}
 			if (levelSel < (int)levelRating.size() && levelRating[levelSel].second > 0) {
-				snprintf(line, sizeof line, "Rating  %.1f of 5  (%d %s)", levelRating[levelSel].first, levelRating[levelSel].second,
-				         levelRating[levelSel].second == 1 ? "vote" : "votes");
+				snprintf(line, sizeof line, levelRating[levelSel].second == 1 ? T("Rating  %.1f of 5  (%d vote)") : T("Rating  %.1f of 5  (%d votes)"),
+				         levelRating[levelSel].first, levelRating[levelSel].second);
 				d.text(px + 12, y, 12, SMS_RGB(255, 200, 90), SMS_TEXT_SHADOW, line);
 				y += 22;
 			}
@@ -1738,52 +1783,73 @@ struct MapTeleport : sms::Mod {
 			const bool blocked = levelSel < (int)levelMissing.size() && !levelMissing[levelSel].empty();
 			if (blocked) {
 				// what it needs: the mods to download (the launcher's Mods page)
-				std::string need = "Needs ";
-				for (size_t m = 0; m < levelMissing[levelSel].size(); m++)
-					need += (m ? ", " : "") + levelMissing[levelSel][m];
+				std::string mods;
+				for (size_t m = 0; m < levelMissing[levelSel].size(); m++) {
+					std::string one = levelMissing[levelSel][m];
+					const size_t off = one.find(" (switched off)");
+					if (off != std::string::npos)
+						one = one.substr(0, off) + T(" (switched off)");
+					mods += (m ? ", " : "") + one;
+				}
 				bool allOff = true;
 				for (size_t m = 0; m < levelMissing[levelSel].size(); m++)
 					allOff = allOff && levelMissing[levelSel][m].find("(switched off)") != std::string::npos;
-				need += allOff ? ". Switch them on in the Mods menu (F1)." : ". Download them on the launcher's Mods page.";
-				wrapText(px + 12, ly + listH - 62, panelW - 24, 11, SMS_RGB(255, 140, 120), need.c_str());
+				char need[600];
+				snprintf(need, sizeof need, allOff ? T("Needs %s. Switch them on in the Mods menu (F1).") : T("Needs %s. Download them on the launcher's Mods page."),
+				         mods.c_str());
+				wrapText(px + 12, ly + listH - 62, panelW - 24, 11, SMS_RGB(255, 140, 120), need);
 			} else {
 				if (levelSel < (int)levelOff.size() && !levelOff[levelSel].empty()) {
-					std::string turn = "Switches on ";
+					std::string mods;
 					for (size_t m = 0; m < levelOff[levelSel].size(); m++)
-						turn += (m ? ", " : "") + levelOff[levelSel][m].second;
-					turn += " while you are there";
-					wrapText(px + 12, ly + listH - 120, panelW - 24, 10, SMS_RGB(150, 190, 255), turn.c_str());
+						mods += (m ? ", " : "") + levelOff[levelSel][m].second;
+					char turn[600];
+					snprintf(turn, sizeof turn, T("Switches on %s while you are there"), mods.c_str());
+					wrapText(px + 12, ly + listH - 120, panelW - 24, 10, SMS_RGB(150, 190, 255), turn);
 				}
 				if (afterShineApi()) {
-					snprintf(line, sizeof line, "After a Shine  %s", afterShineNext() ? "Next Shine" : "Delfino Plaza");
+					snprintf(line, sizeof line, T("After a Shine  %s"), afterShineNext() ? T("Next Shine") : T("Delfino Plaza"));
 					d.text(px + 12, ly + listH - 78, 12, SMS_RGB(255, 230, 60), SMS_TEXT_SHADOW, line);
-					snprintf(line, sizeof line, "Losing a life  %s", afterShineNext() ? "Start again" : "Delfino Plaza");
+					snprintf(line, sizeof line, T("Losing a life  %s"), afterShineNext() ? T("Start again") : T("Delfino Plaza"));
 					d.text(px + 12, ly + listH - 62, 12, SMS_RGB(255, 230, 60), SMS_TEXT_SHADOW, line);
-					snprintf(line, sizeof line, "%s changes these", afterShineButtonName().c_str());
+					snprintf(line, sizeof line, T("%s changes these"), afterShineButtonName().c_str());
 					d.text(px + 12, ly + listH - 46, 10, SMS_RGB(190, 190, 205), SMS_TEXT_SHADOW, line);
 				}
-				snprintf(line, sizeof line, here ? "You are here" : "%s to go there", buttonName(false).c_str());
+				snprintf(line, sizeof line, here ? T("You are here") : T("%s to go there"), buttonName(false).c_str());
 				d.text(px + 12, ly + listH - 26, 12, SMS_RGB(120, 230, 120), SMS_TEXT_SHADOW, line);
 			}
 		}
 
-		char help[200];
-		snprintf(help, sizeof help, "%s   %s go   %s close   %s the map%s%s%s", setting("prompts", 0) == 4 ? "Up and Down choose" : "Choose a level",
-		         buttonName(false).c_str(), buttonName(true).c_str(), pageButtonName().c_str(), afterShineApi() ? "   " : "",
-		         afterShineApi() ? afterShineButtonName().c_str() : "", afterShineApi() ? " what comes next" : "");
-		d.text(cw * 0.5f, ly + listH + 8, 12, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW | SMS_TEXT_CENTER, help);
+		char help[300];
+		snprintf(help, sizeof help, T("%s   %s go   %s close   %s the map"), setting("prompts", 0) == 4 ? T("Up and Down choose") : T("Choose a level"),
+		         buttonName(false).c_str(), buttonName(true).c_str(), pageButtonName().c_str());
+		std::string helpLine = help;
+		if (afterShineApi()) {
+			snprintf(help, sizeof help, T("%s what comes next"), afterShineButtonName().c_str());
+			helpLine += std::string("   ") + help;
+		}
+		d.text(cw * 0.5f, ly + listH + 8, 12, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW | SMS_TEXT_CENTER, helpLine.c_str());
 	}
 
 	// ---------------------------------------------------------- the mod
 
 	int load() override
 	{
+		// the language first: the options' words are in it (another chosen shows in them after a restart)
+		pickLanguage();
+		{
+			std::vector<const char*> names;
+			names.push_back(T("Same as the game"));
+			for (int i = 1; i <= lang::COUNT; i++)
+				names.push_back(lang::shown(lang::kChoices[i]));
+			optionChoice("language", T("Language (the Mods menu changes after a restart)"), names, 0);
+		}
 		openKey = bindKey("open_map", "N");
 		// the keyboard's own teleport and close keys: none until the player sets them (key.teleport, key.close
 		// in the mod's settings.ini), shown as "Not set"
 		{ // a button in the Mods menu: shows how to set the keyboard's teleport and close keys
 			SmsOption o = SmsOption();
-			o.size = sizeof o, o.key = "keyboard_guide", o.label = "How to set the keyboard keys (shows a guide)";
+			o.size = sizeof o, o.key = "keyboard_guide", o.label = T("How to set the keyboard keys (shows a guide)");
 			o.type = SMS_OPTION_ACTION;
 			o.user = this;
 			o.on_change = [](SmsMod*, const char*, void* user) { static_cast<MapTeleport*>(user)->guideFrom = static_cast<MapTeleport*>(user)->core().time(); };
@@ -1797,15 +1863,15 @@ struct MapTeleport : sms::Mod {
 		kDown   = input().key_from_name("Down");
 		kLeft   = input().key_from_name("Left");
 		kRight  = input().key_from_name("Right");
-		static const char* const kButtons[] = {"None", "D-pad up", "Z and D-pad up"};
-		optionChoice("pad_button", "Controller button to open the map", std::vector<const char*>(kButtons, kButtons + 3), 1);
-		static const char* const kPrompts[] = {"Xbox", "PlayStation", "Switch", "GameCube", "Keyboard and mouse"};
-		optionChoice("prompts", "Button prompts for", std::vector<const char*>(kPrompts, kPrompts + 5), 0);
-		optionBool("all_levels", "Every level can be teleported to (not only the ones reached)", false);
-		optionBool("after_shine", "Custom levels go on to the next Shine and start again after a lost life", false);
-		optionBool("shadow_mario", "Go to Delfino Plaza first while Shadow Mario waits there", true);
-		optionBool("vacation_over", "Super Mario Eclipse Mario's vacation is over without all 240 Shines", false);
-		optionBool("go_back", "B in the episode select goes back to where you teleported from", true);
+		const char* const kButtons[] = {T("None"), T("D-pad up"), T("Z and D-pad up")};
+		optionChoice("pad_button", T("Controller button to open the map"), std::vector<const char*>(kButtons, kButtons + 3), 1);
+		const char* const kPrompts[] = {"Xbox", "PlayStation", "Switch", "GameCube", T("Keyboard and mouse")};
+		optionChoice("prompts", T("Button prompts for"), std::vector<const char*>(kPrompts, kPrompts + 5), 0);
+		optionBool("all_levels", T("Every level can be teleported to (not only the ones reached)"), false);
+		optionBool("after_shine", T("Custom levels go on to the next Shine and start again after a lost life"), false);
+		optionBool("shadow_mario", T("Go to Delfino Plaza first while Shadow Mario waits there"), true);
+		optionBool("vacation_over", T("Super Mario Eclipse Mario's vacation is over without all 240 Shines"), false);
+		optionBool("go_back", T("B in the episode select goes back to where you teleported from"), true);
 
 		const SmsGameState st = state();
 		if (st.save_file >= 0)
@@ -2021,6 +2087,7 @@ struct MapTeleport : sms::Mod {
 			controls();
 		});
 		on<SmsEvDraw>(SMS_EV_DRAW, [this](SmsEvDraw& d) {
+			pickLanguage();
 			drawGuide(d.canvas_w, d.canvas_h);
 			if (shown) {
 				if (page == 1)
@@ -2031,7 +2098,7 @@ struct MapTeleport : sms::Mod {
 			if (backArmed && !goingBack && state().mode == SMS_MODE_TITLE)
 				// bottom right, clear of the select's score
 				draw().text(d.canvas_w - 28.0f, d.canvas_h - 36.0f, 14, SMS_RGB(255, 255, 255), SMS_TEXT_OUTLINE | SMS_TEXT_RIGHT,
-				            (buttonName(true) + "  Go back").c_str());
+				            (buttonName(true) + "  " + T("Go back")).c_str());
 
 		});
 
