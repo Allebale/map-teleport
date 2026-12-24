@@ -7,6 +7,10 @@
 - Pictures: `mod/pictures/<name>.png`, 480x270, named after `game->area_name` (lower case, spaces as dashes).
   Super Mario Eclipse levels with none of their own show `eclipse.png`.
 
+- **Languages (1.5.0, Dec 24):** src/lang.h + lang/<code>.json -> src/translations.h (tools/lang/make.py); T() for every
+  line shown, N_() for table lines translated where used. Setting "language" (0 the game's). Places are matched by
+  englishKey() (a Sunshine world's English name, the Swedish Eclipse names put back), never by the shown name.
+
 ## Later (Allebale: "maybe later, not now")
 
 - **Keep achievements on.** `game->warp` turns them off (`port_play_unchecked`, until the next file select). A
