@@ -11,6 +11,8 @@
   line shown, N_() for table lines translated where used. Setting "language" (0 the game's). Places are matched by
   englishKey() (a Sunshine world's English name, the Swedish Eclipse names put back), never by the shown name.
   1.5.1 (Dec 26): Danish and Norwegian too (lang.h DA, NB; "no" as nb), and their Eclipse names in englishKey().
+  1.5.2 (Dec 26): the fr, de, es, it, pl, pt-br Eclipse packs' names in englishKey() too (Sunshine places as each
+  language's Sunshine pack names them), with and without their marks.
 
 ## Later (Allebale: "maybe later, not now")
 

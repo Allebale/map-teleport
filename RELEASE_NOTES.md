@@ -1,3 +1,8 @@
+## Map Teleport 1.5.2
+**Mod API:** 1.8.
+
+- Fixed Super Mario Eclipse's levels sitting in a list beside the map, without their pictures, when the game was in French, German, Spanish, Italian, Polish or Portuguese.
+
 ## Map Teleport 1.5.1
 **Mod API:** 1.8.
 
