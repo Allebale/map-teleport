@@ -10,6 +10,7 @@
 - **Languages (1.5.0, Dec 24):** src/lang.h + lang/<code>.json -> src/translations.h (tools/lang/make.py); T() for every
   line shown, N_() for table lines translated where used. Setting "language" (0 the game's). Places are matched by
   englishKey() (a Sunshine world's English name, the Swedish Eclipse names put back), never by the shown name.
+  1.5.1 (Dec 26): Danish and Norwegian too (lang.h DA, NB; "no" as nb), and their Eclipse names in englishKey().
 
 ## Later (Allebale: "maybe later, not now")
 
