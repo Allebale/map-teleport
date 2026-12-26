@@ -1,3 +1,8 @@
+## Map Teleport 1.5.1
+**Mod API:** 1.8.
+
+- **In Dansk and Norsk (bokmål) too**, the launcher's new Danish and Norwegian languages: the Language setting has them, and "Same as the game" follows the game into them. The levels of Super Mario Eclipse in Danish or Norwegian are placed on the map and shown with their pictures as in the other languages.
+
 ## Map Teleport 1.5.0
 **Mod API:** 1.8.
 

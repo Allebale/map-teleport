@@ -1302,14 +1302,14 @@ struct MapTeleport : sms::Mod {
 	// the name a place's picture goes by: its English name for a Super Mario Sunshine world, else its own
 	std::string pictureKey(const Place& pl) const { return englishKey(pl); }
 	// a place's name in English, for its spot on the map, its picture and its words: a Super Mario Sunshine
-	// world's by its area, else its name, the Swedish Eclipse pack's names (as the game gives them, without
-	// their marks) put back in English
+	// world's by its area, else its name, the Swedish, Danish and Norwegian Eclipse packs' names (as the game
+	// gives them, without their marks) put back in English
 	std::string englishKey(const Place& pl) const
 	{
 		const char* en = sunshineWorlds() ? englishName(pl.world) : nullptr;
 		if (en)
 			return en;
-		static const char* const kSwedish[][2] = {
+		static const char* const kNames[][2] = {
 		    {"delfino flygfalt", "Delfino Airstrip"}, {"delfinotorget", "Delfino Plaza"}, {"bianco-kullarna", "Bianco Hills"},
 		    {"ricco hamn", "Ricco Harbor"}, {"gelatostranden", "Gelato Beach"}, {"pinnaparken", "Pinna Park"},
 		    {"sirenastranden", "Sirena Beach"}, {"nokiviken", "Noki Bay"}, {"piantabyn", "Pianta Village"},
@@ -1317,11 +1317,21 @@ struct MapTeleport : sms::Mod {
 		    {"krigsskeppson", "Warship Island"}, {"hotell lacrima", "Hotel Lacrima"}, {"piantagropen", "Pianta Pit"},
 		    {"daisykryssaren", "Daisy Cruiser"}, {"marios drom", "Mario's Dream"}, {"lancia fredda-topparna", "Lancia Fredda Peaks"},
 		    {"yoshibyn", "Yoshi Village"}, {"roda liljestaden", "Red Lily City"}, {"peachstranden", "Peach Beach"},
-		    {"spettro kasino", "Spettro Casino"}, {"peachs slott", "Peach's Castle"}};
+		    {"spettro kasino", "Spettro Casino"}, {"peachs slott", "Peach's Castle"},
+		    // the Danish and Norwegian packs' (æ as a, ø as o, å as a, as the game gives them)
+		    {"delfino flyveplads", "Delfino Airstrip"}, {"delfinotorvet", "Delfino Plaza"}, {"bianco-bakkerne", "Bianco Hills"},
+		    {"ricco havn", "Ricco Harbor"}, {"nokibugten", "Noki Bay"}, {"piantalandsbyen", "Pianta Village"},
+		    {"coronabjerget", "Corona Mountain"}, {"ertoklippen", "Erto Rock"}, {"fyroen", "Lighthouse Island"},
+		    {"krigsskibsoen", "Warship Island"}, {"piantagraven", "Pianta Pit"}, {"daisykrydseren", "Daisy Cruiser"},
+		    {"lancia fredda-tinderne", "Lancia Fredda Peaks"}, {"yoshilandsbyen", "Yoshi Village"}, {"rode liljeby", "Red Lily City"},
+		    {"peachs slot", "Peach's Castle"}, {"delfino flyplass", "Delfino Airstrip"}, {"bianco-haugene", "Bianco Hills"},
+		    {"nokibukta", "Noki Bay"}, {"coronafjellet", "Corona Mountain"}, {"fyroya", "Lighthouse Island"},
+		    {"krigsskipsoya", "Warship Island"}, {"piantagropa", "Pianta Pit"}, {"daisykrysseren", "Daisy Cruiser"},
+		    {"lancia fredda-toppene", "Lancia Fredda Peaks"}};
 		const std::string n = lower(pl.name);
-		for (size_t i = 0; i < sizeof kSwedish / sizeof *kSwedish; i++)
-			if (n == kSwedish[i][0])
-				return kSwedish[i][1];
+		for (size_t i = 0; i < sizeof kNames / sizeof *kNames; i++)
+			if (n == kNames[i][0])
+				return kNames[i][1];
 		return pl.name;
 	}
 	// its picture: by the English name, or (a picture of the player's own) by the name in their language
