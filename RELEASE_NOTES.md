@@ -1,7 +1,7 @@
 ## Map Teleport 1.5.3
 **Mod API:** 1.8.
 
-- New defaults: custom levels go on to the next Shine, and Super Mario Eclipse Mario's vacation is over without all 240 Shines (both On).
+- New default: custom levels go on to the next Shine and start again after a lost life (On).
 
 ## Map Teleport 1.5.2
 **Mod API:** 1.8.
