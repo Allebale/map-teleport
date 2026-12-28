@@ -399,7 +399,7 @@ struct MapTeleport : sms::Mod {
 		const SmsLevelsApi* lv = levelsApi();
 		return lv && lv->size >= offsetof(SmsLevelsApi, after_shine) + sizeof lv->after_shine && lv->set_after_shine ? lv : nullptr;
 	}
-	bool afterShineNext() const { return setting("after_shine", 0) != 0; }
+	bool afterShineNext() const { return setting("after_shine", 1) != 0; }
 	void applyAfterShine() const
 	{
 		if (const SmsLevelsApi* lv = afterShineApi())
@@ -1012,7 +1012,7 @@ struct MapTeleport : sms::Mod {
 	// Super Mario Eclipse: Mario's vacation over without all 240 Shines (setting vacation_over). With all of them the game
 	// makes Delfino Plaza its episode 3 (getScenarioForLateDolpic): Peach and the Toads gather there to take Mario home to
 	// Peach's Castle, and it stays the plaza's episode after, so Isle Delfino can still be gone back to
-	bool vacationOver() const { return !sunshineWorlds() && setting("vacation_over", 0) != 0; }
+	bool vacationOver() const { return !sunshineWorlds() && setting("vacation_over", 1) != 0; }
 	static const int kPlazaHome = 3;
 	// The airstrip the plaza's boatman then takes Mario to (dolpic_ex0, area 20): its script (airplane.sun) takes the plane
 	// and its warp home away under 240 Shines, reading the count with getSystemFlag(0x40000) once as the stage starts.
@@ -2041,9 +2041,9 @@ struct MapTeleport : sms::Mod {
 		const char* const kPrompts[] = {"Xbox", "PlayStation", "Switch", "GameCube", T("Keyboard and mouse")};
 		optionChoice("prompts", T("Button prompts for"), std::vector<const char*>(kPrompts, kPrompts + 5), 0);
 		optionBool("all_levels", T("Every level can be teleported to (not only the ones reached)"), false);
-		optionBool("after_shine", T("Custom levels go on to the next Shine and start again after a lost life"), false);
+		optionBool("after_shine", T("Custom levels go on to the next Shine and start again after a lost life"), true);
 		optionBool("shadow_mario", T("Go to Delfino Plaza first while Shadow Mario waits there"), true);
-		optionBool("vacation_over", T("Super Mario Eclipse Mario's vacation is over without all 240 Shines"), false);
+		optionBool("vacation_over", T("Super Mario Eclipse Mario's vacation is over without all 240 Shines"), true);
 		optionBool("go_back", T("B in the episode select goes back to where you teleported from"), true);
 
 		const SmsGameState st = state();
