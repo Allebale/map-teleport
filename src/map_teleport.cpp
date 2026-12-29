@@ -291,7 +291,6 @@ struct MapTeleport : sms::Mod {
 	};
 	std::vector<InstalledMod> installed; // beside this mod's folder, by name (this mod left out)
 	std::map<std::string, bool> switched;
-	int levelArea = -1;                  // the area of the level they are switched for
 	bool modsOpen = false;               // the page's list of mods up, for the level chosen
 	int modSel = 0, modTop = 0;
 	enum { AS_MENU, ALWAYS_OFF, ALWAYS_ON };
@@ -396,8 +395,6 @@ struct MapTeleport : sms::Mod {
 				now[id] = before;
 		}
 		switched = now;
-		if (level < 0)
-			levelArea = -1;
 	}
 	// the mods installed: the folders beside this mod's with a mod.ini, by name
 	void readInstalled()
@@ -2325,6 +2322,14 @@ struct MapTeleport : sms::Mod {
 		});
 		// the opening over: nothing more to skip
 		on<SmsEvStage>(SMS_EV_STAGE_START, [this](SmsEvStage&) {
+			// The level's mods, however Mario came there; out of it, as the Mods menu has them again. Only once the stage has
+			// started, as the Mods menu switches them: loading one while the stage's own threads loaded crashed the game on
+			// Windows (one of them returned to null; Allebale, Dec 29)
+			const SmsLevelsApi* lv = canSwitchMods() ? levelsApi() : nullptr;
+			const int in = lv && lv->count() > 0 ? lv->current() : -1; // (count: the game's list read again, for current)
+			if (in >= 0)
+				readLevels();
+			switchMods(in);
 			if (!returning)
 				skipping = false;
 		});
@@ -2363,17 +2368,6 @@ struct MapTeleport : sms::Mod {
 		});
 		on<SmsEvStage>(SMS_EV_STAGE_LOADED, [this](SmsEvStage& s) {
 			endLeaving();
-			// the level's mods, however Mario came there; out of it, as the Mods menu has them again
-			{
-				const SmsLevelsApi* lv = canSwitchMods() ? levelsApi() : nullptr;
-				const int in = lv && lv->count() > 0 ? lv->current() : -1; // (count: the game's list read again, for current)
-				if (in >= 0) {
-					readLevels();
-					switchMods(in);
-					levelArea = s.area;
-				} else
-					switchMods(-1);
-			}
 			shown = false;
 			if (goingBack && s.area == backArea && s.episode == backEpisode) { // back already: its opening skipped
 				goingBack = backArmed = false;
@@ -2403,8 +2397,6 @@ struct MapTeleport : sms::Mod {
 		// a custom level's own music and Yoshi's eggs (stageLook)
 		on<SmsEvStageLoading>(SMS_EV_STAGE_LOADING, [this](SmsEvStageLoading& l) {
 			stageForget(l.episode);
-			if (levelArea >= 0 && l.area != levelArea)
-				switchMods(-1); // out of the level: its mods back in time for the next stage
 		}, SMS_PRIORITY_LATE);
 		on<SmsEvStage>(SMS_EV_STAGE_LEAVING, [this](SmsEvStage&) { stageForget(-1); });
 		on<SmsEvStage>(SMS_EV_STAGE_START, [this](SmsEvStage&) { trackStart(); }); // (a stage whose own music never starts)

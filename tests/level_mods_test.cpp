@@ -66,9 +66,11 @@ static void stage(int level) // the stage goes: loading, then loaded
 {
 	SmsEvStageLoading l = SmsEvStageLoading(); l.area = level >= 0 ? 11 : 1;
 	cur = level < 0 && cur >= 0 ? -1 : cur;
-	send(SMS_EV_STAGE_LOADING, &l); frame();
+	send(SMS_EV_STAGE_LOADING, &l); assert(queue_.empty()); frame();
 	cur = level;
-	SmsEvStage s = SmsEvStage(); s.area = l.area; send(SMS_EV_STAGE_LOADED, &s); frame();
+	SmsEvStage s = SmsEvStage(); s.area = l.area; send(SMS_EV_STAGE_LOADED, &s);
+	assert(queue_.empty()); // nothing switched while a stage loads
+	frame(); send(SMS_EV_STAGE_START, &s); frame();
 }
 static void put(const std::string& p, const std::string& t) { FILE* f = fopen(p.c_str(), "w"); assert(f); fputs(t.c_str(), f); fclose(f); }
 static void draws(const char* file) { shot = fopen(file, "w"); mod->drawLevels(1137, 640); fclose(shot); shot = 0; }
