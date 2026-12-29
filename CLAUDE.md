@@ -22,6 +22,7 @@
   (kEclipseNames, englishName) and shownName() its translation. tests/languages_test.cpp + tools/lang/preview.py make pictures of it all.
   Also ja (Dec 29): its lines have U+200B between phrases (budoux, letters.py), where wrapText breaks them (letters::pieces); TM()-only
   lines need no translation in the six (make.py).
+  And zh (Dec 29, simplified): names as sms-languages' zh pack has them (tools/world/text/zh.txt); U+200B between words by jieba.
 
 - **Mods per level (1.6.0, Dec 29):** the Custom levels page, right: drawMods. Setting "level_mods.<level id without its
   version>" = "<mod>:off,<mod>:on"; modDefault() has the built-in ones (Christmas Mountain: brutal-mario off). switchMods()

@@ -1,7 +1,7 @@
 ## Map Teleport 1.7.0
 **Mod API:** 1.8.
 
-- **In Suomi, Ukrainian, Russian, Korean, Hindi, Arabic and Japanese too**, the launcher's new languages: everything on the map, the Custom levels page and the keyboard guide, and every level's name. "Same as the game" follows the game into them. The settings in the Mods menu stay in English in the last six, as the game's menu font lacks their letters.
+- **In Suomi, Ukrainian, Russian, Korean, Hindi, Arabic, Japanese and Chinese (simplified) too**, the launcher's new languages: everything on the map, the Custom levels page and the keyboard guide, and every level's name. "Same as the game" follows the game into them. The settings in the Mods menu stay in English in the last seven, as the game's menu font lacks their letters.
 - Fixed Super Mario Eclipse's levels showing as "Stage 76" in a list beside the map, without their pictures, in those languages.
 
 ## Map Teleport 1.6.1
