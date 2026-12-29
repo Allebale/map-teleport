@@ -107,5 +107,15 @@
  "Go to Delfino Plaza first while Shadow Mario waits there": "Gå til Delfinotorvet først, mens Shadow Mario venter der",
  "Super Mario Eclipse Mario's vacation is over without all 240 Shines": "Super Mario Eclipse Marios ferie er slut uden alle 240 Shines",
  "B in the episode select goes back to where you teleported from": "B i episodevalget går tilbage, hvorfra du teleporterede",
- "Go back": "Gå tilbage"
+ "Go back": "Gå tilbage",
+ "Mods in %s": "Mods i %s",
+ "Needed here": "Kræves her",
+ "Off here": "Fra her",
+ "On here": "Til her",
+ "As in the Mods menu (on)": "Som i Mods-menuen (til)",
+ "As in the Mods menu (off)": "Som i Mods-menuen (fra)",
+ "Only while you are in this level. The Mods menu's own switches stay as they are.": "Kun mens du er i denne bane. Mods-menuens egne valg ændres ikke.",
+ "Switches off %s while you are there": "Slår %s fra, mens du er der",
+ "Right mods": "Højre mods",
+ "Up and Down choose   %s change   %s back": "Op og Ned vælger   %s skift   %s tilbage"
 }

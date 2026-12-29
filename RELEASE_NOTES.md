@@ -1,3 +1,10 @@
+## Map Teleport 1.6.0
+**Mod API:** 1.8.
+
+- **Choose which mods are on in each custom level.** On the Custom levels page, press right on a level to see your mods, and set each one to off there, on there, or as in the Mods menu. They switch when Mario goes to the level and go back when he leaves it. The Mods menu's own switches stay as they are.
+- **Brutal Mario is off in Christmas Mountain** unless you change it there.
+- Needs a game that can switch mods for a while (Allebale's build). On other games the list isn't offered.
+
 ## Map Teleport 1.5.3
 **Mod API:** 1.8.
 

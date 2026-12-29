@@ -14,6 +14,11 @@
   1.5.2 (Dec 26): the fr, de, es, it, pl, pt-br Eclipse packs' names in englishKey() too (Sunshine places as each
   language's Sunshine pack names them), with and without their marks.
 
+- **Mods per level (1.6.0, Dec 29):** the Custom levels page, right: drawMods. Setting "level_mods.<level id without its
+  version>" = "<mod>:off,<mod>:on"; modDefault() has the built-in ones (Christmas Mountain: brutal-mario off). switchMods()
+  asks core->set_mod_on for each difference (`switched` keeps what was before), at the level's enter, STAGE_LOADED in it,
+  and STAGE_LOADING out of it. tests/level_mods_test.cpp runs it in a made-up game.
+
 ## Later (Allebale: "maybe later, not now")
 
 - **Keep achievements on.** `game->warp` turns them off (`port_play_unchecked`, until the next file select). A

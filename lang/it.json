@@ -107,5 +107,15 @@
  "Go to Delfino Plaza first while Shadow Mario waits there": "Vai prima a Delfinia mentre Mario Ombra aspetta lì",
  "Super Mario Eclipse Mario's vacation is over without all 240 Shines": "Super Mario Eclipse la vacanza di Mario finisce senza tutti i 240 Soli",
  "B in the episode select goes back to where you teleported from": "B nella scelta dell'episodio torna dove ti sei teletrasportato",
- "Go back": "Indietro"
+ "Go back": "Indietro",
+ "Mods in %s": "Mod in %s",
+ "Needed here": "Necessaria qui",
+ "Off here": "Disattivata qui",
+ "On here": "Attivata qui",
+ "As in the Mods menu (on)": "Come nel menu Mod (attivata)",
+ "As in the Mods menu (off)": "Come nel menu Mod (disattivata)",
+ "Only while you are in this level. The Mods menu's own switches stay as they are.": "Solo mentre sei in questo livello. Le impostazioni del menu Mod restano come sono.",
+ "Switches off %s while you are there": "Disattiva %s mentre sei lì",
+ "Right mods": "Destra mod",
+ "Up and Down choose   %s change   %s back": "Su e Giù scegli   %s cambia   %s indietro"
 }

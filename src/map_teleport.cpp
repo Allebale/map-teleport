@@ -27,6 +27,18 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#undef near
+#undef far
+#else
+#include <dirent.h>
+#endif
+
 #include "lang.h"
 #include "translations.h"
 
@@ -271,19 +283,172 @@ struct MapTeleport : sms::Mod {
 	// The mods a level needs that are installed but switched off (each its id and name): switched on as Mario goes there
 	// and off again once he is out of it (core->set_mod_on, for this session only; Allebale, Dec 17)
 	std::vector<std::vector<std::pair<std::string, std::string> > > levelOff;
-	std::vector<std::string> forcedOn; // the mods switched on for the level Mario went to
-	int forcedLevel = -1;
+	// The player's own choice of mods for a level (the Custom levels page, right; Allebale, Dec 29): the setting
+	// "level_mods.<level>" = "<mod>:off,<mod>:on", the others as the Mods menu has them. For this session's stay only:
+	// `switched` is each mod changed for the level Mario is in, and whether it was on before.
+	struct InstalledMod {
+		std::string id, name;
+	};
+	std::vector<InstalledMod> installed; // beside this mod's folder, by name (this mod left out)
+	std::map<std::string, bool> switched;
+	int levelArea = -1;                  // the area of the level they are switched for
+	bool modsOpen = false;               // the page's list of mods up, for the level chosen
+	int modSel = 0, modTop = 0;
+	enum { AS_MENU, ALWAYS_OFF, ALWAYS_ON };
 	bool canSwitchMods() const
 	{
 		return core().size >= offsetof(SmsCoreApi, set_mod_on) + sizeof(void*) && core().set_mod_on;
 	}
-	void switchForcedOff()
+	bool isOn(const std::string& id) const { return core().is_loaded && core().is_loaded(id.c_str()); }
+	// a level's name for its setting: its id without the World editor file's version ("christmas-mountain-177")
+	static std::string levelKey(const SmsLevelInfo& l)
 	{
-		for (size_t i = 0; i < forcedOn.size(); i++)
-			if (core().set_mod_on(handle(), forcedOn[i].c_str(), 0))
-				info("%s switched off again (it was off before the level)", forcedOn[i].c_str());
-		forcedOn.clear(), forcedLevel = -1;
+		std::string k = lower(l.id);
+		size_t end = k.size();
+		while (end > 0 && isdigit((unsigned char)k[end - 1]))
+			end--;
+		if (k.size() - end >= 3 && end > 1 && k[end - 1] == '-')
+			k.erase(end - 1);
+		return k;
 	}
+	// what a level's mods start as: Christmas Mountain without Brutal Mario's gore
+	static int modDefault(const SmsLevelInfo& l, const std::string& id)
+	{
+		const std::string k = lower(l.id) + " " + lower(l.name);
+		const bool mountain = k.find("christmas-mountain") != std::string::npos || k.find("christmas mountain") != std::string::npos ||
+		                      k.find("santas-village") != std::string::npos || k.find("santas village") != std::string::npos;
+		return mountain && id == "brutal-mario" ? ALWAYS_OFF : AS_MENU;
+	}
+	// "<mod>:off,<mod>:on" as saved for a level
+	std::map<std::string, int> modChoices(const SmsLevelInfo& l) const
+	{
+		std::map<std::string, int> out;
+		const char* saved = config().get_string(handle(), ("level_mods." + levelKey(l)).c_str(), "");
+		std::string one;
+		for (const char* c = saved ? saved : ""; ; c++) {
+			if (*c && *c != ',') {
+				one += *c;
+				continue;
+			}
+			const size_t cut = one.find(':');
+			if (cut != std::string::npos) {
+				const std::string v = one.substr(cut + 1);
+				out[one.substr(0, cut)] = v == "off" ? ALWAYS_OFF : v == "on" ? ALWAYS_ON : AS_MENU;
+			}
+			one.clear();
+			if (!*c)
+				return out;
+		}
+	}
+	int modChoice(const SmsLevelInfo& l, const std::string& id) const
+	{
+		const std::map<std::string, int> all = modChoices(l);
+		const std::map<std::string, int>::const_iterator it = all.find(id);
+		return it == all.end() ? modDefault(l, id) : it->second;
+	}
+	void setModChoice(const SmsLevelInfo& l, const std::string& id, int choice)
+	{
+		std::map<std::string, int> all = modChoices(l);
+		all[id] = choice;
+		if (choice == modDefault(l, id))
+			all.erase(id);
+		std::string text;
+		for (std::map<std::string, int>::const_iterator it = all.begin(); it != all.end(); ++it)
+			text += (text.empty() ? "" : ",") + it->first + (it->second == ALWAYS_OFF ? ":off" : it->second == ALWAYS_ON ? ":on" : ":menu");
+		config().set_string(handle(), ("level_mods." + levelKey(l)).c_str(), text.c_str());
+		if (config().save)
+			config().save(handle());
+	}
+	// whether a mod is on outside the level (as the Mods menu has it)
+	bool onBefore(const std::string& id) const
+	{
+		const std::map<std::string, bool>::const_iterator it = switched.find(id);
+		return it == switched.end() ? isOn(id) : it->second;
+	}
+	bool levelNeeds(int level, const std::string& id) const
+	{
+		return level >= 0 && level < (int)levelNeed.size() && levelNeed[level].count(id) != 0;
+	}
+	// The mods as the level (-1: none, as the Mods menu has them) wants them, at the next frame. `entering`: going there
+	// from the map, so what it needs is switched on too. (Once a frame: is_loaded says so only from the next.)
+	void switchMods(int level, bool entering = false)
+	{
+		if (!canSwitchMods() || (level < 0 && switched.empty()))
+			return;
+		if (installed.empty())
+			readInstalled();
+		std::map<std::string, bool> now;
+		for (size_t i = 0; i < installed.size(); i++) {
+			const std::string& id = installed[i].id;
+			const bool on = isOn(id), before = onBefore(id);
+			bool want = before;
+			if (level >= 0 && level < (int)levels.size()) {
+				if (levelNeeds(level, id))
+					want = before || entering || switched.count(id) != 0;
+				else {
+					const int c = modChoice(levels[level], id);
+					want = c == ALWAYS_OFF ? false : c == ALWAYS_ON ? true : before;
+				}
+			}
+			if (want != on && core().set_mod_on(handle(), id.c_str(), want ? 1 : 0))
+				info("%s switched %s %s", id.c_str(), want ? "on" : "off", level >= 0 ? "for the level" : "again, out of the level");
+			if (want != before)
+				now[id] = before;
+		}
+		switched = now;
+		if (level < 0)
+			levelArea = -1;
+	}
+	// the mods installed: the folders beside this mod's with a mod.ini, by name
+	void readInstalled()
+	{
+		installed.clear();
+		const std::string own = core().mod_dir ? core().mod_dir(handle()) : "";
+		const size_t cut = own.find_last_of("/\\");
+		if (cut == std::string::npos)
+			return;
+		const std::string dir = own.substr(0, cut), self = own.substr(cut + 1);
+		std::vector<std::string> folders;
+#ifdef _WIN32
+		WIN32_FIND_DATAA f;
+		HANDLE h = FindFirstFileA((dir + "/*").c_str(), &f);
+		if (h != INVALID_HANDLE_VALUE) {
+			do
+				folders.push_back(f.cFileName);
+			while (FindNextFileA(h, &f));
+			FindClose(h);
+		}
+#else
+		if (DIR* d = opendir(dir.c_str())) {
+			while (const dirent* e = readdir(d))
+				folders.push_back(e->d_name);
+			closedir(d);
+		}
+#endif
+		for (size_t i = 0; i < folders.size(); i++) {
+			if (folders[i].empty() || folders[i][0] == '.' || folders[i] == self || !fileThere(dir + "/" + folders[i] + "/mod.ini"))
+				continue;
+			InstalledMod m;
+			m.id   = modInfo(folders[i], "id");
+			m.name = modInfo(folders[i], "name");
+			if (m.id.empty())
+				m.id = folders[i];
+			if (m.name.empty())
+				m.name = m.id;
+			const char* me = core().mod_id ? core().mod_id(handle()) : "map-teleport";
+			if (m.id != (me ? me : ""))
+				installed.push_back(m);
+		}
+		std::sort(installed.begin(), installed.end(), [](const InstalledMod& a, const InstalledMod& b) { return lower(a.name) < lower(b.name); });
+	}
+	static bool fileThere(const std::string& path)
+	{
+		FILE* f = fopen(path.c_str(), "r");
+		if (f)
+			fclose(f);
+		return f != nullptr;
+	}
+	std::vector<std::set<std::string> > levelNeed; // the ids of the mods each level needs
 	int levelSel = 0, levelTop = 0;
 	int levelsKey = -1;
 	int afterShineKey = -1; // the keyboard's key for After a Shine (key.after_shine; the port's Q is X too)
@@ -432,7 +597,8 @@ struct MapTeleport : sms::Mod {
 		}
 		if (levelSel >= (int)levels.size())
 			levelSel = levels.empty() ? 0 : (int)levels.size() - 1;
-		levelMissing.clear(), levelOff.clear(), levelRating.clear();
+		levelMissing.clear(), levelOff.clear(), levelRating.clear(), levelNeed.clear();
+		readInstalled();
 		for (size_t i = 0; i < levels.size(); i++) {
 			float avg = 0;
 			int votes = 0;
@@ -447,7 +613,8 @@ struct MapTeleport : sms::Mod {
 			}
 			levelRating.push_back(std::make_pair(avg, avg > 0 ? votes : 0));
 			levelOff.push_back(std::vector<std::pair<std::string, std::string> >());
-			levelMissing.push_back(missingMods(levels[i], &levelOff.back()));
+			levelNeed.push_back(std::set<std::string>());
+			levelMissing.push_back(missingMods(levels[i], &levelOff.back(), &levelNeed.back()));
 		}
 	}
 	// a dotted version's parts, compared: "1.10.0" is newer than "1.9.2"
@@ -462,7 +629,9 @@ struct MapTeleport : sms::Mod {
 		return false;
 	}
 	// a mod's version, from its mod.ini beside this mod's folder (the launcher keeps them together); "" not known
-	std::string modVersion(const std::string& id)
+	std::string modVersion(const std::string& id) { return modInfo(id, "version"); }
+	// a line of a mod's mod.ini (the mod's folder)
+	std::string modInfo(const std::string& id, const char* what)
 	{
 		std::string dir = core().mod_dir ? core().mod_dir(handle()) : "";
 		const size_t cut = dir.find_last_of("/\\");
@@ -485,7 +654,7 @@ struct MapTeleport : sms::Mod {
 				v.erase(0, 1);
 			while (!v.empty() && (v[v.size() - 1] == '\n' || v[v.size() - 1] == '\r' || v[v.size() - 1] == ' '))
 				v.erase(v.size() - 1);
-			if (k == "version")
+			if (k == what)
 				version = v;
 		}
 		fclose(f);
@@ -493,7 +662,7 @@ struct MapTeleport : sms::Mod {
 	}
 	// The mods a level needs (its level.ini's modN = id|oldest version|name, the World editor's) that
 	// aren't on, or are older: each as "Name 1.8.1"
-	std::vector<std::string> missingMods(const SmsLevelInfo& l, std::vector<std::pair<std::string, std::string> >* off = nullptr)
+	std::vector<std::string> missingMods(const SmsLevelInfo& l, std::vector<std::pair<std::string, std::string> >* off = nullptr, std::set<std::string>* needs = nullptr)
 	{
 		std::vector<std::string> out;
 		FILE* f = l.folder[0] ? fopen((std::string(l.folder) + "/level.ini").c_str(), "r") : nullptr;
@@ -516,6 +685,8 @@ struct MapTeleport : sms::Mod {
 			if (b == std::string::npos)
 				continue;
 			const std::string id = v.substr(0, a), need = v.substr(a + 1, b - a - 1), name = v.substr(b + 1);
+			if (needs)
+				needs->insert(id);
 			bool ok = core().is_loaded && core().is_loaded(id.c_str());
 			if (ok && !need.empty()) {
 				const std::string have = modVersion(id);
@@ -969,7 +1140,7 @@ struct MapTeleport : sms::Mod {
 		readLevels();
 		const SmsLevelsApi* lv = levelsApi();
 		inLevel = lv && lv->count() >= 0 && lv->current() >= 0; // (count: the game's list read again, for current)
-		page = 0;
+		page = 0, modsOpen = false;
 		shown   = true;
 		lastDir = 0;
 		prevHeld = 0xFFFF; // the button that opened it: let go first
@@ -1174,12 +1345,43 @@ struct MapTeleport : sms::Mod {
 
 		// Y (or the keyboard's key.levels): the map, or the custom levels
 		if (levelsApi() && ((pressed & SMS_PAD_Y) || key(levelsKey))) {
-			page = 1 - page;
+			page = 1 - page, modsOpen = false;
 			readLevels();
 			sound(SMS_SOUND_CURSOR);
 			return;
 		}
+		if (page == 1 && modsOpen) {
+			// the level's mods: up and down choose, A changes one, left or B back to the levels
+			const int n = (int)installed.size();
+			if (levels.empty() || !n || (step && dir == 3) || (pressed & SMS_PAD_B) || key(closeKey)) {
+				modsOpen = false;
+				sound(SMS_SOUND_CANCEL);
+			} else if ((pressed & SMS_PAD_START) || key(openKey))
+				closeMap();
+			else if (step && (dir == 1 || dir == 2)) {
+				modSel = dir == 1 ? (modSel + n - 1) % n : (modSel + 1) % n;
+				sound(SMS_SOUND_CURSOR);
+			} else if (choose) {
+				const InstalledMod& m = installed[modSel];
+				if (levelNeeds(levelSel, m.id)) {
+					sound(SMS_SOUND_DAMAGE);
+					return;
+				}
+				const int c = (modChoice(levels[levelSel], m.id) + 1) % 3;
+				setModChoice(levels[levelSel], m.id, c);
+				info("%s in %s: %s", m.id.c_str(), levelKey(levels[levelSel]).c_str(), c == ALWAYS_OFF ? "off" : c == ALWAYS_ON ? "on" : "as in the Mods menu");
+				if (levelsApi() && levelsApi()->current() == levelSel)
+					switchMods(levelSel); // there already: at once
+				sound(SMS_SOUND_CURSOR);
+			}
+			return;
+		}
 		if (page == 1) {
+			if (step && dir == 4 && canSwitchMods() && !levels.empty() && !installed.empty()) {
+				modsOpen = true, modSel = modTop = 0;
+				sound(SMS_SOUND_CURSOR);
+				return;
+			}
 			// X: after a Shine, the level's next episode or Delfino Plaza
 			if (afterShineApi() && ((pressed & SMS_PAD_X) || key(afterShineKey))) {
 				config().set_int(handle(), "after_shine", afterShineNext() ? 0 : 1);
@@ -1200,23 +1402,10 @@ struct MapTeleport : sms::Mod {
 				closeMap();
 			else if (choose) {
 				applyAfterShine();
-				// its mods switched off: on for as long as Mario is there (they load at the next frame, before the stage)
-				std::vector<std::string> turned;
-				if (!levels.empty() && levelSel < (int)levelOff.size() && (levelSel >= (int)levelMissing.size() || levelMissing[levelSel].empty()))
-					for (size_t m = 0; m < levelOff[levelSel].size(); m++)
-						if (core().set_mod_on(handle(), levelOff[levelSel][m].first.c_str(), 1))
-							turned.push_back(levelOff[levelSel][m].first), info("%s switched on for the level", levelOff[levelSel][m].first.c_str());
-				if (levels.empty() || (levelSel < (int)levelMissing.size() && !levelMissing[levelSel].empty()) || !levelsApi()->enter(levelSel)) {
-					for (size_t m = 0; m < turned.size(); m++)
-						core().set_mod_on(handle(), turned[m].c_str(), 0);
+				if (levels.empty() || (levelSel < (int)levelMissing.size() && !levelMissing[levelSel].empty()) || !levelsApi()->enter(levelSel))
 					sound(SMS_SOUND_DAMAGE);
-				} else {
-					if (forcedLevel != levelSel)
-						switchForcedOff();
-					for (size_t m = 0; m < turned.size(); m++)
-						forcedOn.push_back(turned[m]);
-					if (!forcedOn.empty())
-						forcedLevel = levelSel;
+				else {
+					switchMods(levelSel, true); // (at the next frame, before the stage)
 					info("to the custom level %s", levels[levelSel].name);
 					closeMap(true);
 				}
@@ -1562,7 +1751,7 @@ struct MapTeleport : sms::Mod {
 	}
 
 	// text in lines no wider than w
-	float wrapText(float x, float y, float w, float size, SmsColor c, const char* text) const
+	float wrapText(float x, float y, float w, float size, SmsColor c, const char* text, bool measure = false) const
 	{
 		const SmsDrawApi& d = draw();
 		std::string line, word;
@@ -1574,7 +1763,8 @@ struct MapTeleport : sms::Mod {
 			}
 			const std::string next = line.empty() ? word : line + " " + word;
 			if (!line.empty() && d.text_width(size, next.c_str()) > w) {
-				d.text(x, y, size, c, SMS_TEXT_SHADOW, line.c_str());
+				if (!measure)
+					d.text(x, y, size, c, SMS_TEXT_SHADOW, line.c_str());
 				y += size + 4;
 				line = word;
 			} else
@@ -1582,7 +1772,8 @@ struct MapTeleport : sms::Mod {
 			word.clear();
 		}
 		if (!line.empty()) {
-			d.text(x, y, size, c, SMS_TEXT_SHADOW, line.c_str());
+			if (!measure)
+				d.text(x, y, size, c, SMS_TEXT_SHADOW, line.c_str());
 			y += size + 4;
 		}
 		return y;
@@ -1851,6 +2042,39 @@ struct MapTeleport : sms::Mod {
 		return im;
 	}
 
+	// the mods of the level chosen, in the list's place: how each is there, and what A does
+	void drawMods(float lx, float ly, float listW, float listH, int rows, float rowH, float top)
+	{
+		const SmsDrawApi& d = draw();
+		char line[160];
+		snprintf(line, sizeof line, T("Mods in %s"), levels[levelSel].name);
+		d.text(lx + 12, ly + 10, d.text_width(22, line) > listW - 24 ? 15.0f : 22.0f, SMS_RGB(255, 240, 200), SMS_TEXT_OUTLINE, line);
+		rows--; // (the note at the foot)
+		if (modSel >= (int)installed.size())
+			modSel = 0;
+		if (modSel < modTop)
+			modTop = modSel;
+		if (rows > 0 && modSel >= modTop + rows)
+			modTop = modSel - rows + 1;
+		for (int r = 0; r < rows && modTop + r < (int)installed.size(); r++) {
+			const InstalledMod& m = installed[modTop + r];
+			const float y = top + r * rowH;
+			const bool on = modTop + r == modSel;
+			d.rect(lx + 8, y, listW - 16, rowH - 4, on ? SMS_RGBA(255, 230, 60, 70) : SMS_RGBA(255, 255, 255, 14));
+			if (on)
+				d.rect_outline(lx + 8, y, listW - 16, rowH - 4, 2.0f, SMS_RGB(255, 230, 60));
+			const int c = modChoice(levels[levelSel], m.id);
+			const bool need = levelNeeds(levelSel, m.id);
+			const char* how = need ? T("Needed here") : c == ALWAYS_OFF ? T("Off here") : c == ALWAYS_ON ? T("On here")
+			                       : onBefore(m.id) ? T("As in the Mods menu (on)") : T("As in the Mods menu (off)");
+			const SmsColor col = need ? SMS_RGB(150, 190, 255) : c == ALWAYS_OFF ? SMS_RGB(255, 140, 120) : c == ALWAYS_ON ? SMS_RGB(120, 230, 120) : SMS_RGB(190, 190, 205);
+			d.text(lx + 18, y + 9, 13, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW, m.name.c_str());
+			d.text(lx + listW - 20, y + 10, 11, col, SMS_TEXT_SHADOW | SMS_TEXT_RIGHT, how);
+		}
+		wrapText(lx + 16, ly + listH - 36, listW - 32, 10, SMS_RGB(215, 225, 240),
+		         T("Only while you are in this level. The Mods menu's own switches stay as they are."));
+	}
+
 	void drawLevels(float cw, float ch)
 	{
 		const SmsDrawApi& d = draw();
@@ -1869,15 +2093,20 @@ struct MapTeleport : sms::Mod {
 
 		d.rect_gradient(lx, ly, listW, listH, SMS_RGB(40, 55, 95), SMS_RGB(25, 35, 65));
 		d.rect_outline(lx, ly, listW, listH, 3.0f, SMS_RGB(90, 60, 30));
-		d.text(lx + 12, ly + 10, 22, SMS_RGB(255, 240, 200), SMS_TEXT_OUTLINE, T("Custom levels"));
 		char line[128];
 		const SmsLevelsApi* lv = levelsApi();
-		snprintf(line, sizeof line, T("Special Shines  %d"), lv ? lv->special_shines() : 0);
-		d.text(lx + listW - 12, ly + 16, 13, silver, SMS_TEXT_SHADOW | SMS_TEXT_RIGHT, line);
+		const bool mods = modsOpen && !levels.empty() && !installed.empty();
+		if (!mods) {
+			d.text(lx + 12, ly + 10, 22, SMS_RGB(255, 240, 200), SMS_TEXT_OUTLINE, T("Custom levels"));
+			snprintf(line, sizeof line, T("Special Shines  %d"), lv ? lv->special_shines() : 0);
+			d.text(lx + listW - 12, ly + 16, 13, silver, SMS_TEXT_SHADOW | SMS_TEXT_RIGHT, line);
+		}
 
 		const float rowH = 36.0f, top = ly + 46.0f;
 		const int rows = (int)((listH - 56.0f) / rowH);
-		if (levels.empty()) {
+		if (mods)
+			drawMods(lx, ly, listW, listH, rows, rowH, top);
+		else if (levels.empty()) {
 			wrapText(lx + 16, top + 6, listW - 32, 13, SMS_RGB(220, 220, 230),
 			         T("No custom levels yet. Make one in the launcher's World editor, then use Export and Custom level to put it here."));
 		} else {
@@ -1972,13 +2201,23 @@ struct MapTeleport : sms::Mod {
 				         mods.c_str());
 				wrapText(px + 12, ly + listH - 62, panelW - 24, 11, SMS_RGB(255, 140, 120), need);
 			} else {
-				if (levelSel < (int)levelOff.size() && !levelOff[levelSel].empty()) {
-					std::string mods;
-					for (size_t m = 0; m < levelOff[levelSel].size(); m++)
-						mods += (m ? ", " : "") + levelOff[levelSel][m].second;
+				// the mods that change there: those switched on, those switched off
+				std::string change[2];
+				for (size_t m = 0; canSwitchMods() && m < installed.size(); m++) {
+					const bool before = onBefore(installed[m].id);
+					const int c = modChoice(l, installed[m].id);
+					const bool there = levelNeeds(levelSel, installed[m].id) || (c == AS_MENU ? before : c == ALWAYS_ON);
+					if (there != before)
+						change[there ? 0 : 1] += (change[there ? 0 : 1].empty() ? "" : ", ") + installed[m].name;
+				}
+				float end = ly + listH - (afterShineApi() ? 84.0f : 34.0f);
+				for (int k = 1; k >= 0; k--) { // (from the foot up)
+					if (change[k].empty())
+						continue;
 					char turn[600];
-					snprintf(turn, sizeof turn, T("Switches on %s while you are there"), mods.c_str());
-					wrapText(px + 12, ly + listH - 120, panelW - 24, 10, SMS_RGB(150, 190, 255), turn);
+					snprintf(turn, sizeof turn, k ? T("Switches off %s while you are there") : T("Switches on %s while you are there"), change[k].c_str());
+					end -= wrapText(0, 0, panelW - 24, 10, 0, turn, true);
+					wrapText(px + 12, end, panelW - 24, 10, k ? SMS_RGB(255, 170, 130) : SMS_RGB(150, 190, 255), turn);
 				}
 				if (afterShineApi()) {
 					snprintf(line, sizeof line, T("After a Shine  %s"), afterShineNext() ? T("Next Shine") : T("Delfino Plaza"));
@@ -2000,6 +2239,12 @@ struct MapTeleport : sms::Mod {
 		if (afterShineApi()) {
 			snprintf(help, sizeof help, T("%s what comes next"), afterShineButtonName().c_str());
 			helpLine += std::string("   ") + help;
+		}
+		if (canSwitchMods() && !levels.empty() && !installed.empty())
+			helpLine += std::string("   ") + T("Right mods");
+		if (mods) {
+			snprintf(help, sizeof help, T("Up and Down choose   %s change   %s back"), buttonName(false).c_str(), buttonName(true).c_str());
+			helpLine = help;
 		}
 		d.text(cw * 0.5f, ly + listH + 8, 12, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW | SMS_TEXT_CENTER, helpLine.c_str());
 	}
@@ -2118,11 +2363,16 @@ struct MapTeleport : sms::Mod {
 		});
 		on<SmsEvStage>(SMS_EV_STAGE_LOADED, [this](SmsEvStage& s) {
 			endLeaving();
-			// out of the level its mods were switched on for: off again
-			if (!forcedOn.empty()) {
-				const SmsLevelsApi* lv = levelsApi();
-				if (!lv || lv->current() != forcedLevel)
-					switchForcedOff();
+			// the level's mods, however Mario came there; out of it, as the Mods menu has them again
+			{
+				const SmsLevelsApi* lv = canSwitchMods() ? levelsApi() : nullptr;
+				const int in = lv && lv->count() > 0 ? lv->current() : -1; // (count: the game's list read again, for current)
+				if (in >= 0) {
+					readLevels();
+					switchMods(in);
+					levelArea = s.area;
+				} else
+					switchMods(-1);
 			}
 			shown = false;
 			if (goingBack && s.area == backArea && s.episode == backEpisode) { // back already: its opening skipped
@@ -2151,7 +2401,11 @@ struct MapTeleport : sms::Mod {
 				saveVisited();
 		});
 		// a custom level's own music and Yoshi's eggs (stageLook)
-		on<SmsEvStageLoading>(SMS_EV_STAGE_LOADING, [this](SmsEvStageLoading& l) { stageForget(l.episode); }, SMS_PRIORITY_LATE);
+		on<SmsEvStageLoading>(SMS_EV_STAGE_LOADING, [this](SmsEvStageLoading& l) {
+			stageForget(l.episode);
+			if (levelArea >= 0 && l.area != levelArea)
+				switchMods(-1); // out of the level: its mods back in time for the next stage
+		}, SMS_PRIORITY_LATE);
 		on<SmsEvStage>(SMS_EV_STAGE_LEAVING, [this](SmsEvStage&) { stageForget(-1); });
 		on<SmsEvStage>(SMS_EV_STAGE_START, [this](SmsEvStage&) { trackStart(); }); // (a stage whose own music never starts)
 		on<SmsEvMusic>(SMS_EV_MUSIC, [this](SmsEvMusic& m) -> int {
