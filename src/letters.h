@@ -1,10 +1,12 @@
-// Text in the letters the game's font for mods lacks: Ukrainian, Russian, Korean, Hindi and Arabic (the game draws
+// Text in the letters the game's font for mods lacks: Ukrainian, Russian, Korean, Hindi, Arabic and Japanese (the game draws
 // ASCII and the Latin letters with their marks; Finnish is among those). Each language's letters are one picture,
 // mod/letters/<code>.png, and a table (letter_tables.h), made by tools/lang/letters.py, where Hindi and Arabic words are
 // shaped too (private characters, U+E000 on; an Arabic word's from left to right). Arabic lines are laid out here from
-// right to left, word by word, their numbers and Latin words kept as they are.
+// right to left, word by word, their numbers and Latin words kept as they are. Japanese lines have U+200B between their
+// phrases, where they may be broken (it draws nothing).
 #pragma once
 #include <stdint.h>
+#include <string.h>
 #include <string>
 #include <vector>
 #include "sms_mod.h"
@@ -117,6 +119,35 @@ inline std::string laidOut(const std::string& s)
 		out = turned + out;
 	}
 	return out;
+}
+
+// text's pieces a line may be broken between: at its spaces (`space` true: one was before it) and U+200B
+struct Piece {
+	std::string text;
+	bool space;
+};
+inline std::vector<Piece> pieces(const char* text)
+{
+	std::vector<Piece> out;
+	Piece p = {"", false};
+	bool space = false;
+	for (const char* t = text;; t++) {
+		const bool brk = !strncmp(t, "\xE2\x80\x8B", 3);
+		if (*t && *t != ' ' && !brk) {
+			if (p.text.empty())
+				p.space = space, space = false;
+			p.text += *t;
+			continue;
+		}
+		if (!p.text.empty())
+			out.push_back(p), p.text.clear();
+		if (!*t)
+			return out;
+		if (brk)
+			t += 2;
+		else
+			space = true;
+	}
 }
 
 inline float width(const Set& s, float size, const char* text)

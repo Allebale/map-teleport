@@ -58,6 +58,7 @@ const letters::Set* letterSet()
 	case lang::KO: return &letters::kSet_ko;
 	case lang::HI: return &letters::kSet_hi;
 	case lang::AR: return &letters::kSet_ar;
+	case lang::JA: return &letters::kSet_ja;
 	}
 	return nullptr;
 }
@@ -755,7 +756,7 @@ struct MapTeleport : sms::Mod {
 		return en ? en : n;
 	}
 	// the game plays in a language whose places' names come here without most of their letters (Finnish, Ukrainian,
-	// Russian, Korean, Hindi, Arabic)
+	// Russian, Korean, Hindi, Arabic, Japanese)
 	bool packNamesLost() const
 	{
 		const char* code = SMS_API_HAS(&game(), language) && game().language ? game().language() : getenv("SMS_LANGUAGE");
@@ -1840,22 +1841,17 @@ struct MapTeleport : sms::Mod {
 	// text in lines no wider than w
 	float wrapText(float x, float y, float w, float size, SmsColor c, const char* text, bool measure = false) const
 	{
-		std::string line, word;
-		const std::string t = std::string(text) + " ";
-		for (size_t i = 0; i < t.size(); i++) {
-			if (t[i] != ' ') {
-				word += t[i];
-				continue;
-			}
-			const std::string next = line.empty() ? word : line + " " + word;
+		std::string line;
+		const std::vector<letters::Piece> parts = letters::pieces(text);
+		for (size_t i = 0; i < parts.size(); i++) {
+			const std::string next = line.empty() ? parts[i].text : line + (parts[i].space ? " " : "") + parts[i].text;
 			if (!line.empty() && wide(size, next.c_str()) > w) {
 				if (!measure)
 					sayLine(x, y, w, size, c, line.c_str());
 				y += size + 4;
-				line = word;
+				line = parts[i].text;
 			} else
 				line = next;
-			word.clear();
 		}
 		if (!line.empty()) {
 			if (!measure)

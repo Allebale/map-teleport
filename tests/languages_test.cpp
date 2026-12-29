@@ -36,7 +36,7 @@ int main()
 	lv->count = f_count, lv->info = f_info, lv->enter = f_enter, lv->current = f_cur, lv->special_shines = f_sp, lv->set_after_shine = f_after, lv->after_shine = f_after2;
 	api.core = c, api.game = g, api.draw = d, api.input = in, api.config = cf, api.audio = a, api.levels = lv;
 	conf["all_levels"] = "1";
-	const char* codes[] = {"en", "sv", "fi", "uk", "ru", "ko", "hi", "ar"};
+	const char* codes[] = {"en", "sv", "fi", "uk", "ru", "ko", "hi", "ar", "ja"};
 	for (const char* one : codes) {
 		code = std::string(one) + "-eclipse";
 		subs.clear();
