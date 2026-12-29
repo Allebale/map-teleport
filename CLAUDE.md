@@ -14,6 +14,13 @@
   1.5.2 (Dec 26): the fr, de, es, it, pl, pt-br Eclipse packs' names in englishKey() too (Sunshine places as each
   language's Sunshine pack names them), with and without their marks.
 
+  1.7.0 (Dec 29): fi, uk, ru, ko, hi, ar. The last five's letters are the mod's own (the game's font for mods is Latin only):
+  tools/lang/letters.py (run by make.py; needs uharfbuzz, freetype-py, Pillow) makes mod/letters/<code>.png and
+  src/letter_tables.h from tools/lang/fonts (OFL), Hindi and Arabic words shaped to private characters; src/letters.h draws them
+  (Arabic lines laid out from the right). say(), wide(), sayIn() in place of draw->text; TM() for the Mods menu's text (English
+  in those five). The game gives a mod ASCII names only, so in those languages areaName() is the English name by area
+  (kEclipseNames, englishName) and shownName() its translation. tests/languages_test.cpp + tools/lang/preview.py make pictures of it all.
+
 - **Mods per level (1.6.0, Dec 29):** the Custom levels page, right: drawMods. Setting "level_mods.<level id without its
   version>" = "<mod>:off,<mod>:on"; modDefault() has the built-in ones (Christmas Mountain: brutal-mario off). switchMods()
   asks core->set_mod_on for each difference (`switched` keeps what was before), at the level's enter and at

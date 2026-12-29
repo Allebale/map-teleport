@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The mod's translations: every T("...") and N_("...") in src/*.cpp, and lang/<code>.json (English -> the
-language's text) for French, German, Spanish, Italian, Polish, Brazilian Portuguese, Swedish, Danish and Norwegian, made into
-src/translations.h (lang.h reads it). Lists what has no translation yet, and lines whose %d, %s... differ
+language's text) for French, German, Spanish, Italian, Polish, Brazilian Portuguese, Swedish, Danish, Norwegian, Finnish,
+Ukrainian, Russian, Korean, Hindi and Arabic, made into src/translations.h (lang.h reads it), and the last five's
+letters (letters.py). Lists what has no translation yet, and lines whose %d, %s... differ
 from the English. Run from the mod's folder: python3 tools/lang/make.py [--missing CODE]"""
 import glob
 import json
@@ -9,7 +10,9 @@ import os
 import re
 import sys
 
-CODES = ['fr', 'de', 'es', 'it', 'pl', 'pt', 'sv', 'da', 'nb']
+CODES = ['fr', 'de', 'es', 'it', 'pl', 'pt', 'sv', 'da', 'nb', 'fi', 'uk', 'ru', 'ko', 'hi', 'ar']
+# the places' names (kEclipseNames, kSunshineNames) are only translated where the game can't give the pack's own
+NAMED = CODES[9:]
 LIT = r'"((?:[^"\\]|\\.)*)"'
 
 
@@ -21,7 +24,7 @@ def strings():
     seen = []
     for f in sorted(glob.glob('src/*.cpp')):
         src = open(f, encoding='utf-8').read()
-        for m in re.finditer(r'\b(?:T|N_)\(\s*' + LIT + r'(?:\s*' + LIT + r')*\s*\)', src):
+        for m in re.finditer(r'\b(?:T|TM|N_)\(\s*' + LIT + r'(?:\s*' + LIT + r')*\s*\)', src):
             parts = re.findall(LIT, m.group(0))
             s = ''.join(unescape(p) for p in parts)
             if s and s not in seen:
@@ -47,6 +50,11 @@ def c(s):
 
 def main():
     en = strings()
+    src = open('src/map_teleport.cpp', encoding='utf-8').read()
+    names = set()
+    for table in ('kEclipseNames[] = {', 'const char* englishName(int area)'):
+        part = src[src.index(table):]
+        names |= {unescape(x) for x in re.findall(LIT, part[:part.index('\n}' if '{' in table else 'default:')])}
     tables = {}
     for code in CODES:
         path = 'lang/%s.json' % code
@@ -57,7 +65,7 @@ def main():
         return
     bad = 0
     for code in CODES:
-        missing = [s for s in en if not tables[code].get(s)]
+        missing = [s for s in en if not tables[code].get(s) and (code in NAMED or s not in names)]
         unused = [s for s in tables[code] if s not in en]
         if missing:
             print('%s: %d without a translation' % (code, len(missing)))
@@ -68,6 +76,12 @@ def main():
             if t and specs(t) != specs(s):
                 print('%s: %r has %s, the English %s' % (code, t, specs(t), specs(s)))
                 bad += 1
+    import letters
+    made = {}
+    for code in letters.FONT:
+        made[code] = letters.Letters(code)
+        tables[code] = {k: made[code].shape(tables[code][k]) for k in en if tables[code].get(k)}
+    letters.tables(made, 'src/letter_tables.h')
     lines = ['// Made by tools/lang/make.py from lang/*.json: edit those, not this.', '#pragma once',
              '#include "lang.h"', '', 'static const lang::Entry kTranslations[] = {']
     for s in en:

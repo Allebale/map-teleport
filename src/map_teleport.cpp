@@ -41,11 +41,42 @@
 
 #include "lang.h"
 #include "translations.h"
+#include "letter_tables.h"
 
 namespace {
 
 // text in the player's language (lang.h)
 const char* T(const char* en) { return lang::tr(kTranslations, sizeof kTranslations / sizeof *kTranslations, en); }
+// the same for the game's own menus (the Mods menu's settings): in English in a language whose letters the game's
+// font for mods lacks (letters.h: those are drawn by this mod, on its own pages)
+const char* TM(const char* en) { return lang::now() >= lang::UK ? en : T(en); }
+const letters::Set* letterSet()
+{
+	switch (lang::now()) {
+	case lang::UK: return &letters::kSet_uk;
+	case lang::RU: return &letters::kSet_ru;
+	case lang::KO: return &letters::kSet_ko;
+	case lang::HI: return &letters::kSet_hi;
+	case lang::AR: return &letters::kSet_ar;
+	}
+	return nullptr;
+}
+
+// Places' names, for the languages whose packs' names the game can't give a mod (it gives ASCII only): Super Mario
+// Eclipse's levels by area (its src/stage.cpp), Super Mario Sunshine's by englishName(), then T().
+struct AreaName {
+	unsigned char area;
+	const char* name;
+};
+const AreaName kEclipseNames[] = {
+    {61, N_("Erto Rock")}, {81, N_("Erto Rock")}, {62, N_("Lighthouse Island")}, {79, N_("Lighthouse Island")}, {82, N_("Lighthouse Island")},
+    {63, N_("Warship Island")}, {83, N_("Warship Island")}, {64, N_("Hotel Lacrima")}, {65, N_("Hotel Lacrima")}, {66, N_("Hotel Lacrima")},
+    {84, N_("Hotel Lacrima")}, {89, N_("Hotel Lacrima")}, {67, N_("Pianta Pit")}, {68, N_("Daisy Cruiser")}, {85, N_("Daisy Cruiser")},
+    {69, N_("Mario's Dream")}, {70, N_("Lancia Fredda Peaks")}, {86, N_("Lancia Fredda Peaks")}, {71, N_("Vaporwave")}, {87, N_("Vaporwave")},
+    {72, N_("Yoshi Village")}, {88, N_("Yoshi Village")}, {74, N_("Red Lily City")}, {90, N_("Red Lily City")}, {75, N_("Peach Beach")},
+    {91, N_("Peach Beach")}, {76, N_("Spettro Casino")}, {92, N_("Spettro Casino")}, {77, N_("Peach's Castle")}, {78, N_("Isle Delfino")},
+    {80, N_("Tutorial")},
+};
 
 // Where each level is on the map (the place of its name, a part of it in lower case), in the map's
 // own picture: 1460 x 1095, from its top left
@@ -715,7 +746,61 @@ struct MapTeleport : sms::Mod {
 	std::string areaName(int area) const
 	{
 		const char* n = game().area_name ? game().area_name(area) : "";
-		return n ? n : "";
+		if (!n || !*n || !packNamesLost() || (area == 11 && levelsApi() && levelsApi()->current() >= 0)) // (a custom level's own name)
+			return n ? n : "";
+		const char* en = englishName(worldOf(area));
+		for (size_t i = 0; state().eclipse && i < sizeof kEclipseNames / sizeof *kEclipseNames; i++)
+			if (kEclipseNames[i].area == area)
+				en = kEclipseNames[i].name;
+		return en ? en : n;
+	}
+	// the game plays in a language whose places' names come here without most of their letters (Finnish, Ukrainian,
+	// Russian, Korean, Hindi, Arabic)
+	bool packNamesLost() const
+	{
+		const char* code = SMS_API_HAS(&game(), language) && game().language ? game().language() : getenv("SMS_LANGUAGE");
+		return lang::fromCode(code) >= lang::FI;
+	}
+	// a place's name as shown
+	std::string shownName(const Place& pl) const { return lang::now() >= lang::FI ? std::string(T(englishKey(pl).c_str())) : pl.name; }
+
+	// ---------------------------------------------------------- text, in the game's font or the language's own letters
+
+	mutable std::map<const letters::Set*, SmsImage> letterImages;
+	SmsImage lettersFor(const letters::Set* set) const
+	{
+		std::map<const letters::Set*, SmsImage>::iterator it = letterImages.find(set);
+		if (it == letterImages.end()) {
+			it = letterImages.insert(std::make_pair(set, draw().image_load ? draw().image_load(handle(), set->file) : 0)).first;
+			if (!it->second)
+				core().log(handle(), SMS_LOG_WARN, "%s could not be read: the map is in English", set->file);
+		}
+		if (!it->second)
+			lang::state().now = lang::EN;
+		return it->second;
+	}
+	void say(float x, float y, float size, SmsColor c, int flags, const char* text) const
+	{
+		const letters::Set* set = letterSet();
+		const SmsImage im       = set && letters::own(*set, text) ? lettersFor(set) : 0;
+		if (im)
+			letters::text(draw(), *set, im, x, y, size, c, flags, text);
+		else
+			draw().text(x, y, size, c, flags, text);
+	}
+	float wide(float size, const char* text) const
+	{
+		const letters::Set* set = letterSet();
+		return set && letters::own(*set, text) ? letters::width(*set, size, text) : draw().text_width(size, text);
+	}
+	// text in a panel w wide: from its right side in Arabic; smaller if it would not fit
+	void sayIn(float x, float w, float y, float size, SmsColor c, int flags, const char* text) const
+	{
+		const float is = wide(size, text);
+		if (is > w && lang::now() >= lang::FI)
+			size *= w / is;
+		const bool fromRight = lang::now() == lang::AR && letters::own(letters::kSet_ar, text);
+		say(fromRight ? x + w : x, y, size, c, flags | (fromRight ? SMS_TEXT_RIGHT : 0), text);
 	}
 
 	// ---------------------------------------------------------- the save file's levels
@@ -857,7 +942,7 @@ struct MapTeleport : sms::Mod {
 
 	static std::string partLabel(int n)
 	{
-		char out[48];
+		char out[200];
 		snprintf(out, sizeof out, T("Part %d"), n);
 		return out;
 	}
@@ -871,7 +956,7 @@ struct MapTeleport : sms::Mod {
 			snprintf(out, sizeof out, "%d  %s", episode + 1, name);
 			return out;
 		}
-		char out[32];
+		char out[200];
 		snprintf(out, sizeof out, T("Episode %d"), episode + 1);
 		return out;
 	}
@@ -958,7 +1043,7 @@ struct MapTeleport : sms::Mod {
 				for (std::set<std::pair<int, int> >::const_iterator v = visited.lower_bound(std::make_pair(a, 0));
 				     v != visited.end() && v->first == a; ++v) {
 					std::string label = a == wid ? p.name : partName(a, kind);
-					char ep[48];
+					char ep[200];
 					snprintf(ep, sizeof ep, T(" (episode %d)"), v->second + 1);
 					Entry en = {label + ep, a, v->second};
 					p.entries.push_back(en);
@@ -1273,7 +1358,7 @@ struct MapTeleport : sms::Mod {
 	// the button that turns the page (the game's Y), as on the player's controller
 	std::string teleportHere() const
 	{
-		char out[96];
+		char out[400];
 		snprintf(out, sizeof out, T("%s to teleport here"), buttonName(false).c_str());
 		return out;
 	}
@@ -1472,16 +1557,16 @@ struct MapTeleport : sms::Mod {
 	static const char* englishName(int area)
 	{
 		switch (area) {
-		case 0: return "Delfino Airstrip";
-		case 1: return "Delfino Plaza";
-		case 2: return "Bianco Hills";
-		case 3: return "Ricco Harbor";
-		case 4: return "Gelato Beach";
-		case 5: return "Pinna Park";
-		case 6: return "Sirena Beach";
-		case 8: return "Pianta Village";
-		case 9: return "Noki Bay";
-		case 52: return "Corona Mountain";
+		case 0: return N_("Delfino Airstrip");
+		case 1: return N_("Delfino Plaza");
+		case 2: return N_("Bianco Hills");
+		case 3: return N_("Ricco Harbor");
+		case 4: return N_("Gelato Beach");
+		case 5: return N_("Pinna Park");
+		case 6: return N_("Sirena Beach");
+		case 8: return N_("Pianta Village");
+		case 9: return N_("Noki Bay");
+		case 52: return N_("Corona Mountain");
 		default: return nullptr;
 		}
 	}
@@ -1747,10 +1832,14 @@ struct MapTeleport : sms::Mod {
 		return nullptr;
 	}
 
+	void sayLine(float x, float y, float w, float size, SmsColor c, const char* line) const
+	{
+		const bool fromRight = lang::now() == lang::AR && letters::own(letters::kSet_ar, line);
+		say(fromRight ? x + w : x, y, size, c, SMS_TEXT_SHADOW | (fromRight ? SMS_TEXT_RIGHT : 0), line);
+	}
 	// text in lines no wider than w
 	float wrapText(float x, float y, float w, float size, SmsColor c, const char* text, bool measure = false) const
 	{
-		const SmsDrawApi& d = draw();
 		std::string line, word;
 		const std::string t = std::string(text) + " ";
 		for (size_t i = 0; i < t.size(); i++) {
@@ -1759,9 +1848,9 @@ struct MapTeleport : sms::Mod {
 				continue;
 			}
 			const std::string next = line.empty() ? word : line + " " + word;
-			if (!line.empty() && d.text_width(size, next.c_str()) > w) {
+			if (!line.empty() && wide(size, next.c_str()) > w) {
 				if (!measure)
-					d.text(x, y, size, c, SMS_TEXT_SHADOW, line.c_str());
+					sayLine(x, y, w, size, c, line.c_str());
 				y += size + 4;
 				line = word;
 			} else
@@ -1770,7 +1859,7 @@ struct MapTeleport : sms::Mod {
 		}
 		if (!line.empty()) {
 			if (!measure)
-				d.text(x, y, size, c, SMS_TEXT_SHADOW, line.c_str());
+				sayLine(x, y, w, size, c, line.c_str());
 			y += size + 4;
 		}
 		return y;
@@ -1809,7 +1898,7 @@ struct MapTeleport : sms::Mod {
 		    T("Until they are set, the map's prompts say Not set.     (Enter or Escape closes this)")};
 		float ly = y + 18;
 		for (int i = 0; i < 10; i++, ly += i == 1 ? 34 : 26)
-			d.text(x + 24, ly, i == 0 ? 20 : (i == 3 ? 12 : 15), i == 0 ? SMS_RGB(255, 200, 80) : (i == 3 || i == 5 || i == 6) ? SMS_RGB(150, 220, 255) : SMS_RGB(255, 255, 255),
+			sayIn(x + 24, w - 48, ly, i == 0 ? 20 : (i == 3 ? 12 : 15), i == 0 ? SMS_RGB(255, 200, 80) : (i == 3 || i == 5 || i == 6) ? SMS_RGB(150, 220, 255) : SMS_RGB(255, 255, 255),
 			       SMS_TEXT_SHADOW, lines[i]);
 	}
 
@@ -1820,12 +1909,12 @@ struct MapTeleport : sms::Mod {
 		d.rect_outline(px, py, pw, ph, 2.0f, SMS_RGB(90, 60, 30));
 		float y = py + 12;
 		if (sel < 0) {
-			d.text(px + 12, y, 13, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW, T("No levels yet"));
+			sayIn(px + 12, pw - 24, y, 13, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW, T("No levels yet"));
 			return;
 		}
 		const Place& pl = places[sel];
 		d.clip_push(px, py, pw, ph);
-		y = wrapText(px + 12, y, pw - 24, 16, SMS_RGB(255, 230, 60), pl.name.c_str()) + 6;
+		y = wrapText(px + 12, y, pw - 24, 16, SMS_RGB(255, 230, 60), shownName(pl).c_str()) + 6;
 
 		// its picture (16 by 9), or where one may go
 		const float iw = pw - 24, ih = iw * 9.0f / 16.0f;
@@ -1835,18 +1924,18 @@ struct MapTeleport : sms::Mod {
 		} else {
 			d.rect(px + 12, y, iw, ih, SMS_RGBA(255, 255, 255, 18));
 			d.rect_outline(px + 12, y, iw, ih, 1.0f, SMS_RGBA(255, 255, 255, 60));
-			d.text(px + 12 + iw * 0.5f, y + ih * 0.5f - 12, 11, SMS_RGB(170, 170, 180), SMS_TEXT_SHADOW | SMS_TEXT_CENTER, T("No picture yet"));
-			d.text(px + 12 + iw * 0.5f, y + ih * 0.5f + 4, 9, SMS_RGB(130, 130, 140), SMS_TEXT_SHADOW | SMS_TEXT_CENTER,
+			say(px + 12 + iw * 0.5f, y + ih * 0.5f - 12, 11, SMS_RGB(170, 170, 180), SMS_TEXT_SHADOW | SMS_TEXT_CENTER, T("No picture yet"));
+			say(px + 12 + iw * 0.5f, y + ih * 0.5f + 4, 9, SMS_RGB(130, 130, 140), SMS_TEXT_SHADOW | SMS_TEXT_CENTER,
 			       pictureName(pictureKey(pl)).c_str());
 		}
 		y += ih + 10;
 
 		// reached or not, and what to press
-		d.text(px + 12, y, 12, goes(pl) ? SMS_RGB(140, 230, 140) : SMS_RGB(200, 200, 200), SMS_TEXT_SHADOW,
+		sayIn(px + 12, pw - 24, y, 12, goes(pl) ? SMS_RGB(140, 230, 140) : SMS_RGB(200, 200, 200), SMS_TEXT_SHADOW,
 		       closedHere(pl) ? T("Not from a custom level") : pl.open ? teleportHere().c_str() : T("Not reached yet"));
 		y += 20;
 		if (closedHere(pl)) { // (from a custom level its Shines would be the level's)
-			d.text(px + 12, y, 11, SMS_RGB(200, 200, 200), SMS_TEXT_SHADOW, T("Go to Delfino Plaza first"));
+			sayIn(px + 12, pw - 24, y, 11, SMS_RGB(200, 200, 200), SMS_TEXT_SHADOW, T("Go to Delfino Plaza first"));
 			d.clip_pop();
 			return;
 		}
@@ -1854,19 +1943,19 @@ struct MapTeleport : sms::Mod {
 		// its Shines and coin record
 		int had = 0, total = 0, record = -1;
 		if (levelRecord(pl, had, total, record)) {
-			char line[128];
+			char line[500];
 			if (total > 0)
 				snprintf(line, sizeof line, T("Shines  %d of %d"), had, total);
 			else
 				snprintf(line, sizeof line, "%s", T("No Shines here"));
-			d.text(px + 12, y, 12, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW, line);
+			sayIn(px + 12, pw - 24, y, 12, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW, line);
 			y += 17;
 			if (record != -1) {
 				if (record >= 0)
 					snprintf(line, sizeof line, T("Coin record  %d"), record);
 				else
 					snprintf(line, sizeof line, "%s", T("No coin record kept here"));
-				d.text(px + 12, y, 12, record >= 0 ? SMS_RGB(255, 255, 255) : SMS_RGB(170, 170, 180), SMS_TEXT_SHADOW, line);
+				sayIn(px + 12, pw - 24, y, 12, record >= 0 ? SMS_RGB(255, 255, 255) : SMS_RGB(170, 170, 180), SMS_TEXT_SHADOW, line);
 				y += 17;
 			}
 			y += 4;
@@ -1979,7 +2068,7 @@ struct MapTeleport : sms::Mod {
 			d.circle(mx + kLand[i][0] * s, my + kLand[i][1] * s, (kLand[i][2] - 8.0f) * s, SMS_RGB(120, 180, 90));
 		// the frame and its name
 		d.rect_outline(mx, my, mapW, mapH, 3.0f, SMS_RGB(90, 60, 30));
-		d.text(mx + 12, my + 10, 22, SMS_RGB(255, 240, 200), SMS_TEXT_OUTLINE, T("Isle Delfino"));
+		say(mx + 12, my + 10, 22, SMS_RGB(255, 240, 200), SMS_TEXT_OUTLINE, T("Isle Delfino"));
 
 		// the places
 		for (size_t i = 0; i < places.size(); i++) {
@@ -1995,8 +2084,8 @@ struct MapTeleport : sms::Mod {
 			if (pl.open || on) {
 				const float size = on ? 13.0f : 10.0f;
 				const int flags  = SMS_TEXT_OUTLINE | (pl.onMap ? SMS_TEXT_CENTER : 0);
-				d.text(pl.onMap ? x : x + 10, pl.onMap ? y + 8 : y - 6, size, pl.open ? SMS_RGB(255, 255, 255) : SMS_RGB(200, 200, 200),
-				       flags, pl.name.c_str());
+				say(pl.onMap ? x : x + 10, pl.onMap ? y + 8 : y - 6, size, pl.open ? SMS_RGB(255, 255, 255) : SMS_RGB(200, 200, 200),
+				    flags, shownName(pl).c_str());
 			}
 		}
 
@@ -2004,7 +2093,7 @@ struct MapTeleport : sms::Mod {
 		drawPanel(px, my, panelW, mapH);
 
 		// what the buttons do
-		char help[256];
+		char help[900];
 		// in the buttons of the player's own controller (setting "prompts"; the port reads every controller as
 		// the game's, its bottom face button as A and the right one as B, so a Switch controller's B is A)
 		snprintf(help, sizeof help, T("%s   %s teleport   %s close"), setting("prompts", 0) == 4 ? T("Arrow keys move") : T("Move to a level"),
@@ -2014,9 +2103,9 @@ struct MapTeleport : sms::Mod {
 			snprintf(help, sizeof help, T("%s custom levels"), pageButtonName().c_str());
 			helpLine += std::string("   ") + help;
 		}
-		d.text(cw * 0.5f, my + mapH + 8, 12, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW | SMS_TEXT_CENTER, helpLine.c_str());
+		say(cw * 0.5f, my + mapH + 8, 12, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW | SMS_TEXT_CENTER, helpLine.c_str());
 		if (shadowMarioFirst())
-			d.text(cw * 0.5f, my + mapH + 26, 12, SMS_RGB(255, 170, 90), SMS_TEXT_SHADOW | SMS_TEXT_CENTER,
+			say(cw * 0.5f, my + mapH + 26, 12, SMS_RGB(255, 170, 90), SMS_TEXT_SHADOW | SMS_TEXT_CENTER,
 			       state().area == 1 ? T("Shadow Mario is here in Delfino Plaza. Catch him first")
 			                         : T("Shadow Mario is in Delfino Plaza. Teleporting takes you there until you catch him"));
 	}
@@ -2043,9 +2132,9 @@ struct MapTeleport : sms::Mod {
 	void drawMods(float lx, float ly, float listW, float listH, int rows, float rowH, float top)
 	{
 		const SmsDrawApi& d = draw();
-		char line[160];
+		char line[500];
 		snprintf(line, sizeof line, T("Mods in %s"), levels[levelSel].name);
-		d.text(lx + 12, ly + 10, d.text_width(22, line) > listW - 24 ? 15.0f : 22.0f, SMS_RGB(255, 240, 200), SMS_TEXT_OUTLINE, line);
+		say(lx + 12, ly + 10, wide(22, line) > listW - 24 ? 15.0f : 22.0f, SMS_RGB(255, 240, 200), SMS_TEXT_OUTLINE, line);
 		rows--; // (the note at the foot)
 		if (modSel >= (int)installed.size())
 			modSel = 0;
@@ -2065,8 +2154,8 @@ struct MapTeleport : sms::Mod {
 			const char* how = need ? T("Needed here") : c == ALWAYS_OFF ? T("Off here") : c == ALWAYS_ON ? T("On here")
 			                       : onBefore(m.id) ? T("As in the Mods menu (on)") : T("As in the Mods menu (off)");
 			const SmsColor col = need ? SMS_RGB(150, 190, 255) : c == ALWAYS_OFF ? SMS_RGB(255, 140, 120) : c == ALWAYS_ON ? SMS_RGB(120, 230, 120) : SMS_RGB(190, 190, 205);
-			d.text(lx + 18, y + 9, 13, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW, m.name.c_str());
-			d.text(lx + listW - 20, y + 10, 11, col, SMS_TEXT_SHADOW | SMS_TEXT_RIGHT, how);
+			say(lx + 18, y + 9, 13, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW, m.name.c_str());
+			say(lx + listW - 20, y + 10, 11, col, SMS_TEXT_SHADOW | SMS_TEXT_RIGHT, how);
 		}
 		wrapText(lx + 16, ly + listH - 36, listW - 32, 10, SMS_RGB(215, 225, 240),
 		         T("Only while you are in this level. The Mods menu's own switches stay as they are."));
@@ -2090,13 +2179,13 @@ struct MapTeleport : sms::Mod {
 
 		d.rect_gradient(lx, ly, listW, listH, SMS_RGB(40, 55, 95), SMS_RGB(25, 35, 65));
 		d.rect_outline(lx, ly, listW, listH, 3.0f, SMS_RGB(90, 60, 30));
-		char line[128];
+		char line[500];
 		const SmsLevelsApi* lv = levelsApi();
 		const bool mods = modsOpen && !levels.empty() && !installed.empty();
 		if (!mods) {
-			d.text(lx + 12, ly + 10, 22, SMS_RGB(255, 240, 200), SMS_TEXT_OUTLINE, T("Custom levels"));
+			say(lx + 12, ly + 10, 22, SMS_RGB(255, 240, 200), SMS_TEXT_OUTLINE, T("Custom levels"));
 			snprintf(line, sizeof line, T("Special Shines  %d"), lv ? lv->special_shines() : 0);
-			d.text(lx + listW - 12, ly + 16, 13, silver, SMS_TEXT_SHADOW | SMS_TEXT_RIGHT, line);
+			say(lx + listW - 12, ly + 16, 13, silver, SMS_TEXT_SHADOW | SMS_TEXT_RIGHT, line);
 		}
 
 		const float rowH = 36.0f, top = ly + 46.0f;
@@ -2120,21 +2209,21 @@ struct MapTeleport : sms::Mod {
 				if (on)
 					d.rect_outline(lx + 8, y, listW - 16, rowH - 4, 2.0f, SMS_RGB(255, 230, 60));
 				const bool locked = i < (int)levelMissing.size() && !levelMissing[i].empty();
-				d.text(lx + 18, y + 3, 14, locked ? SMS_RGB(150, 150, 160) : SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW, l.name);
+				say(lx + 18, y + 3, 14, locked ? SMS_RGB(150, 150, 160) : SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW, l.name);
 				if (locked)
-					d.text(lx + listW - 20, y + 21, 9, SMS_RGB(255, 140, 120), SMS_TEXT_SHADOW | SMS_TEXT_RIGHT, T("Needs mods"));
+					say(lx + listW - 20, y + 21, 9, SMS_RGB(255, 140, 120), SMS_TEXT_SHADOW | SMS_TEXT_RIGHT, T("Needs mods"));
 				if (l.author[0] || (i < (int)levelRating.size() && levelRating[i].second > 0)) {
 					if (i < (int)levelRating.size() && levelRating[i].second > 0)
 						snprintf(line, sizeof line, l.author[0] ? T("by %s   Rated %.1f") : T("%sRated %.1f"), l.author, levelRating[i].first);
 					else
 						snprintf(line, sizeof line, T("by %s"), l.author);
-					d.text(lx + 18, y + 19, 10, SMS_RGB(190, 190, 205), SMS_TEXT_SHADOW, line);
+					say(lx + 18, y + 19, 10, SMS_RGB(190, 190, 205), SMS_TEXT_SHADOW, line);
 				}
 				if (l.shines > 0)
 					snprintf(line, sizeof line, "%d / %d", l.got_shines, l.shines);
 				else
 					snprintf(line, sizeof line, "%d", l.got_shines);
-				d.text(lx + listW - 20, y + 9, 14, silver, SMS_TEXT_SHADOW | SMS_TEXT_RIGHT, line);
+				say(lx + listW - 20, y + 9, 14, silver, SMS_TEXT_SHADOW | SMS_TEXT_RIGHT, line);
 			}
 		}
 
@@ -2151,29 +2240,29 @@ struct MapTeleport : sms::Mod {
 			else {
 				d.rect(px + 12, ly + 12, iw, ih, SMS_RGBA(255, 255, 255, 18));
 				d.rect_outline(px + 12, ly + 12, iw, ih, 1.0f, SMS_RGBA(255, 255, 255, 60));
-				d.text(px + 12 + iw * 0.5f, ly + 12 + ih * 0.5f - 6, 11, SMS_RGB(170, 170, 180), SMS_TEXT_SHADOW | SMS_TEXT_CENTER, T("No picture yet"));
+				say(px + 12 + iw * 0.5f, ly + 12 + ih * 0.5f - 6, 11, SMS_RGB(170, 170, 180), SMS_TEXT_SHADOW | SMS_TEXT_CENTER, T("No picture yet"));
 			}
 			float y = wrapText(px + 12, ly + 12 + ih + 10, panelW - 24, 16, SMS_RGB(255, 230, 60), l.name) + 4;
 			if (l.author[0]) {
 				snprintf(line, sizeof line, T("by %s"), l.author);
-				d.text(px + 12, y, 11, SMS_RGB(190, 190, 205), SMS_TEXT_SHADOW, line);
+				sayIn(px + 12, panelW - 24, y, 11, SMS_RGB(190, 190, 205), SMS_TEXT_SHADOW, line);
 				y += 18;
 			}
 			if (l.shines > 0)
 				snprintf(line, sizeof line, T("Special Shines  %d of %d"), l.got_shines, l.shines);
 			else
 				snprintf(line, sizeof line, T("Special Shines  %d"), l.got_shines);
-			d.text(px + 12, y + 4, 12, silver, SMS_TEXT_SHADOW, line);
+			sayIn(px + 12, panelW - 24, y + 4, 12, silver, SMS_TEXT_SHADOW, line);
 			y += 22;
 			if (l.blue_coins > 0) {
 				snprintf(line, sizeof line, T("Blue coins  %d of %d"), l.got_blue_coins, l.blue_coins);
-				d.text(px + 12, y, 12, SMS_RGB(150, 190, 255), SMS_TEXT_SHADOW, line);
+				sayIn(px + 12, panelW - 24, y, 12, SMS_RGB(150, 190, 255), SMS_TEXT_SHADOW, line);
 				y += 22;
 			}
 			if (levelSel < (int)levelRating.size() && levelRating[levelSel].second > 0) {
 				snprintf(line, sizeof line, levelRating[levelSel].second == 1 ? T("Rating  %.1f of 5  (%d vote)") : T("Rating  %.1f of 5  (%d votes)"),
 				         levelRating[levelSel].first, levelRating[levelSel].second);
-				d.text(px + 12, y, 12, SMS_RGB(255, 200, 90), SMS_TEXT_SHADOW, line);
+				sayIn(px + 12, panelW - 24, y, 12, SMS_RGB(255, 200, 90), SMS_TEXT_SHADOW, line);
 				y += 22;
 			}
 			if (l.description[0])
@@ -2193,7 +2282,7 @@ struct MapTeleport : sms::Mod {
 				bool allOff = true;
 				for (size_t m = 0; m < levelMissing[levelSel].size(); m++)
 					allOff = allOff && levelMissing[levelSel][m].find("(switched off)") != std::string::npos;
-				char need[600];
+				char need[1500];
 				snprintf(need, sizeof need, allOff ? T("Needs %s. Switch them on in the Mods menu (F1).") : T("Needs %s. Download them on the launcher's Mods page."),
 				         mods.c_str());
 				wrapText(px + 12, ly + listH - 62, panelW - 24, 11, SMS_RGB(255, 140, 120), need);
@@ -2211,25 +2300,25 @@ struct MapTeleport : sms::Mod {
 				for (int k = 1; k >= 0; k--) { // (from the foot up)
 					if (change[k].empty())
 						continue;
-					char turn[600];
+					char turn[1500];
 					snprintf(turn, sizeof turn, k ? T("Switches off %s while you are there") : T("Switches on %s while you are there"), change[k].c_str());
 					end -= wrapText(0, 0, panelW - 24, 10, 0, turn, true);
 					wrapText(px + 12, end, panelW - 24, 10, k ? SMS_RGB(255, 170, 130) : SMS_RGB(150, 190, 255), turn);
 				}
 				if (afterShineApi()) {
 					snprintf(line, sizeof line, T("After a Shine  %s"), afterShineNext() ? T("Next Shine") : T("Delfino Plaza"));
-					d.text(px + 12, ly + listH - 78, 12, SMS_RGB(255, 230, 60), SMS_TEXT_SHADOW, line);
+					sayIn(px + 12, panelW - 24, ly + listH - 78, 12, SMS_RGB(255, 230, 60), SMS_TEXT_SHADOW, line);
 					snprintf(line, sizeof line, T("Losing a life  %s"), afterShineNext() ? T("Start again") : T("Delfino Plaza"));
-					d.text(px + 12, ly + listH - 62, 12, SMS_RGB(255, 230, 60), SMS_TEXT_SHADOW, line);
+					sayIn(px + 12, panelW - 24, ly + listH - 62, 12, SMS_RGB(255, 230, 60), SMS_TEXT_SHADOW, line);
 					snprintf(line, sizeof line, T("%s changes these"), afterShineButtonName().c_str());
-					d.text(px + 12, ly + listH - 46, 10, SMS_RGB(190, 190, 205), SMS_TEXT_SHADOW, line);
+					sayIn(px + 12, panelW - 24, ly + listH - 46, 10, SMS_RGB(190, 190, 205), SMS_TEXT_SHADOW, line);
 				}
 				snprintf(line, sizeof line, here ? T("You are here") : T("%s to go there"), buttonName(false).c_str());
-				d.text(px + 12, ly + listH - 26, 12, SMS_RGB(120, 230, 120), SMS_TEXT_SHADOW, line);
+				sayIn(px + 12, panelW - 24, ly + listH - 26, 12, SMS_RGB(120, 230, 120), SMS_TEXT_SHADOW, line);
 			}
 		}
 
-		char help[300];
+		char help[900];
 		snprintf(help, sizeof help, T("%s   %s go   %s close   %s the map"), setting("prompts", 0) == 4 ? T("Up and Down choose") : T("Choose a level"),
 		         buttonName(false).c_str(), buttonName(true).c_str(), pageButtonName().c_str());
 		std::string helpLine = help;
@@ -2243,7 +2332,7 @@ struct MapTeleport : sms::Mod {
 			snprintf(help, sizeof help, T("Up and Down choose   %s change   %s back"), buttonName(false).c_str(), buttonName(true).c_str());
 			helpLine = help;
 		}
-		d.text(cw * 0.5f, ly + listH + 8, 12, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW | SMS_TEXT_CENTER, helpLine.c_str());
+		say(cw * 0.5f, ly + listH + 8, 12, SMS_RGB(255, 255, 255), SMS_TEXT_SHADOW | SMS_TEXT_CENTER, helpLine.c_str());
 	}
 
 	// ---------------------------------------------------------- the mod
@@ -2254,17 +2343,17 @@ struct MapTeleport : sms::Mod {
 		pickLanguage();
 		{
 			std::vector<const char*> names;
-			names.push_back(T("Same as the game"));
+			names.push_back(TM("Same as the game"));
 			for (int i = 1; i <= lang::COUNT; i++)
 				names.push_back(lang::shown(lang::kChoices[i]));
-			optionChoice("language", T("Language (the Mods menu changes after a restart)"), names, 0);
+			optionChoice("language", TM("Language (the Mods menu changes after a restart)"), names, 0);
 		}
 		openKey = bindKey("open_map", "N");
 		// the keyboard's own teleport and close keys: none until the player sets them (key.teleport, key.close
 		// in the mod's settings.ini), shown as "Not set"
 		{ // a button in the Mods menu: shows how to set the keyboard's teleport and close keys
 			SmsOption o = SmsOption();
-			o.size = sizeof o, o.key = "keyboard_guide", o.label = T("How to set the keyboard keys (shows a guide)");
+			o.size = sizeof o, o.key = "keyboard_guide", o.label = TM("How to set the keyboard keys (shows a guide)");
 			o.type = SMS_OPTION_ACTION;
 			o.user = this;
 			o.on_change = [](SmsMod*, const char*, void* user) { static_cast<MapTeleport*>(user)->guideFrom = static_cast<MapTeleport*>(user)->core().time(); };
@@ -2278,15 +2367,15 @@ struct MapTeleport : sms::Mod {
 		kDown   = input().key_from_name("Down");
 		kLeft   = input().key_from_name("Left");
 		kRight  = input().key_from_name("Right");
-		const char* const kButtons[] = {T("None"), T("D-pad up"), T("Z and D-pad up")};
-		optionChoice("pad_button", T("Controller button to open the map"), std::vector<const char*>(kButtons, kButtons + 3), 1);
-		const char* const kPrompts[] = {"Xbox", "PlayStation", "Switch", "GameCube", T("Keyboard and mouse")};
-		optionChoice("prompts", T("Button prompts for"), std::vector<const char*>(kPrompts, kPrompts + 5), 0);
-		optionBool("all_levels", T("Every level can be teleported to (not only the ones reached)"), false);
-		optionBool("after_shine", T("Custom levels go on to the next Shine and start again after a lost life"), true);
-		optionBool("shadow_mario", T("Go to Delfino Plaza first while Shadow Mario waits there"), true);
-		optionBool("vacation_over", T("Super Mario Eclipse Mario's vacation is over without all 240 Shines"), false);
-		optionBool("go_back", T("B in the episode select goes back to where you teleported from"), true);
+		const char* const kButtons[] = {TM("None"), TM("D-pad up"), TM("Z and D-pad up")};
+		optionChoice("pad_button", TM("Controller button to open the map"), std::vector<const char*>(kButtons, kButtons + 3), 1);
+		const char* const kPrompts[] = {"Xbox", "PlayStation", "Switch", "GameCube", TM("Keyboard and mouse")};
+		optionChoice("prompts", TM("Button prompts for"), std::vector<const char*>(kPrompts, kPrompts + 5), 0);
+		optionBool("all_levels", TM("Every level can be teleported to (not only the ones reached)"), false);
+		optionBool("after_shine", TM("Custom levels go on to the next Shine and start again after a lost life"), true);
+		optionBool("shadow_mario", TM("Go to Delfino Plaza first while Shadow Mario waits there"), true);
+		optionBool("vacation_over", TM("Super Mario Eclipse Mario's vacation is over without all 240 Shines"), false);
+		optionBool("go_back", TM("B in the episode select goes back to where you teleported from"), true);
 
 		const SmsGameState st = state();
 		if (st.save_file >= 0)
@@ -2516,7 +2605,7 @@ struct MapTeleport : sms::Mod {
 			}
 			if (backArmed && !goingBack && state().mode == SMS_MODE_TITLE)
 				// bottom right, clear of the select's score
-				draw().text(d.canvas_w - 28.0f, d.canvas_h - 36.0f, 14, SMS_RGB(255, 255, 255), SMS_TEXT_OUTLINE | SMS_TEXT_RIGHT,
+				say(d.canvas_w - 28.0f, d.canvas_h - 36.0f, 14, SMS_RGB(255, 255, 255), SMS_TEXT_OUTLINE | SMS_TEXT_RIGHT,
 				            (buttonName(true) + "  " + T("Go back")).c_str());
 
 		});
