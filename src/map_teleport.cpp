@@ -66,9 +66,14 @@ const letters::Set* letterSet()
 	case lang::CS: return &letters::kSet_cs;
 	case lang::VI: return &letters::kSet_vi;
 	case lang::TH: return &letters::kSet_th;
+	case lang::IS: return &letters::kSet_is;
 	}
 	return nullptr;
 }
+
+// Christmas Mountain's name and description on the Custom levels page (ownText)
+static const char* const kLevelTexts[] = {N_("Santas Village"),
+                                          N_("Help Santa save Christmas from Browser Jr. Visit a snowy Christmas village and Santa's Workshop.")};
 
 // Places' names, for the languages whose packs' names the game can't give a mod (it gives ASCII only): Super Mario
 // Eclipse's levels by area (its src/stage.cpp), Super Mario Sunshine's by englishName(), then T().
@@ -617,10 +622,63 @@ struct MapTeleport : sms::Mod {
 		}
 	}
 
+	// A level's name and description for the page in a language with letters of the mod's own: the game gives them in its
+	// own fonts' codes there. From its level.ini: the English, translated when the mod knows it (Christmas Mountain's),
+	// else the level's own in the language when the mod has every letter of it.
+	static bool canShow(const std::string& s)
+	{
+		const letters::Set* set = letterSet();
+		for (const char* t = s.c_str(); *t;) {
+			const uint32_t cp = letters::next(t);
+			if (cp >= 0x80 && !(set && letters::find(*set, cp)))
+				return false;
+		}
+		return !s.empty();
+	}
+	void ownText(SmsLevelInfo& l, std::string& description) const
+	{
+		if (!lang::ownLetters(lang::now()) || !l.folder[0])
+			return;
+		FILE* f = fopen((std::string(l.folder) + "/level.ini").c_str(), "r");
+		if (!f)
+			return;
+		std::string en[2], own[2];
+		char line[1024];
+		while (fgets(line, sizeof line, f)) {
+			const std::string t = line;
+			const size_t eq = t.find('=');
+			if (eq == std::string::npos)
+				continue;
+			const size_t a = t.find_first_not_of(" \t", eq + 1), b = t.find_last_not_of(" \t\r\n"), e = t.find_last_not_of(" \t", eq - 1);
+			if (a == std::string::npos || b < a || eq == 0 || e == std::string::npos)
+				continue;
+			const std::string k = t.substr(0, e + 1), v = t.substr(a, b - a + 1);
+			for (int i = 0; i < 2; i++) {
+				const std::string key = i ? "description" : "name";
+				if (k == key)
+					en[i] = v;
+				else if (k.size() == key.size() + 3 && k.compare(0, key.size(), key) == 0 && (k[key.size()] == '_' || k[key.size()] == '.') &&
+				         lang::fromCode(k.c_str() + key.size() + 1) == lang::now())
+					own[i] = v;
+			}
+		}
+		fclose(f);
+		for (int i = 0; i < 2; i++) {
+			const std::string known = en[i] == kLevelTexts[i] ? std::string(T(kLevelTexts[i])) : en[i];
+			const std::string& use  = known != en[i] ? known : canShow(own[i]) ? own[i] : en[i];
+			if (use.empty() || !canShow(use))
+				continue;
+			if (i)
+				description = use;
+			else if (use.size() < sizeof l.name)
+				strcpy(l.name, use.c_str());
+		}
+	}
+	std::vector<std::string> levelText; // each level's description, as the page shows it
 	void readLevels()
 	{
 		applyAfterShine();
-		levels.clear();
+		levels.clear(), levelText.clear();
 		const SmsLevelsApi* lv = levelsApi();
 		if (!lv)
 			return;
@@ -628,8 +686,11 @@ struct MapTeleport : sms::Mod {
 		for (int i = 0; i < n; i++) {
 			SmsLevelInfo info = SmsLevelInfo();
 			info.size = sizeof info;
-			if (lv->info(i, &info))
+			if (lv->info(i, &info)) {
+				levelText.push_back(info.description);
+				ownText(info, levelText.back());
 				levels.push_back(info);
+			}
 		}
 		if (levelSel >= (int)levels.size())
 			levelSel = levels.empty() ? 0 : (int)levels.size() - 1;
@@ -2268,8 +2329,8 @@ struct MapTeleport : sms::Mod {
 				sayIn(px + 12, panelW - 24, y, 12, SMS_RGB(255, 200, 90), SMS_TEXT_SHADOW, line);
 				y += 22;
 			}
-			if (l.description[0])
-				y = wrapText(px + 12, y + 6, panelW - 24, 11, SMS_RGB(230, 230, 235), l.description) + 6;
+			if (levelSel < (int)levelText.size() && !levelText[levelSel].empty())
+				y = wrapText(px + 12, y + 6, panelW - 24, 11, SMS_RGB(230, 230, 235), levelText[levelSel].c_str()) + 6;
 			const bool here = lv && lv->current() == levelSel;
 			const bool blocked = levelSel < (int)levelMissing.size() && !levelMissing[levelSel].empty();
 			if (blocked) {

@@ -15,7 +15,7 @@ CODES = ['fr', 'de', 'es', 'it', 'pl', 'pt', 'sv', 'da', 'nb', 'fi', 'uk', 'ru',
 # the places' names (kEclipseNames, kSunshineNames) are only translated where the game can't give the pack's own
 NAMED = CODES[9:]
 # lines only the Mods menu shows (TM()) stay in English in these: the game's menu font lacks their letters
-MENU_ENGLISH = CODES[10:-2]
+MENU_ENGLISH = CODES[10:-2] + ['is']
 LIT = r'"((?:[^"\\]|\\.)*)"'
 
 

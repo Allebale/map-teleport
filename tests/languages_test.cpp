@@ -20,7 +20,7 @@ int main()
 	char t[] = "/tmp/lgXXXXXX";
 	const std::string base = mkdtemp(t);
 	root = base + "/mods"; mkdir(root.c_str(), 0755); mkdir((root + "/map-teleport").c_str(), 0755); mkdir((base + "/lv0").c_str(), 0755); mkdir((base + "/lv1").c_str(), 0755);
-	put(base + "/lv0/level.ini", "name = Santas Village\nmod0 = christmas-additions|1.20.0|Christmas Additions\n"); put(base + "/lv1/level.ini", "name = x\n");
+	put(base + "/lv0/level.ini", "name = Santas Village\ndescription = Help Santa save Christmas from Browser Jr. Visit a snowy Christmas village and Santa's Workshop.\nmod0 = christmas-additions|1.20.0|Christmas Additions\n"); put(base + "/lv1/level.ini", "name = x\nname.is = \xC3\x9Eorpi\xC3\xB0\n");
 	const char* mods[][2] = {{"brutal-mario", "Brutal Mario"}, {"christmas-additions", "Christmas Additions"}, {"fludd-weapons", "FLUDD Weapons"}};
 	for (auto& m : mods) { mkdir((root + "/" + m[0]).c_str(), 0755); put(root + "/" + m[0] + "/mod.ini", std::string("id = ") + m[0] + "\nname = " + m[1] + "\nversion = 1.0.0\n"); on[m[0]] = true; }
 	static uint64_t mem[12][512]; static SmsApi api; api.size = sizeof api;

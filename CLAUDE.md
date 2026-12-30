@@ -50,4 +50,5 @@
 ## Languages, 1.8.0 (Dec 30)
 
 el, fa, tr, cs, vi, th (letters of their own; tr, cs and vi lines drawn whole in Nunito, Set.latin), id and is (the game's letters).
-New ones go last in lang.h's enum: the setting "language" keeps their number. lang::ownLetters() in place of `>= UK`. Thai words by pythainlp, U+200B between.
+Icelandic too since Allebale's picture ("Bianco-hae?ir": the game's font for mods lacks ð and þ). ownText(): a custom level's name and
+description from its level.ini in those languages (the game gives them in its fonts' codes). New ones go last in lang.h's enum: the setting "language" keeps their number. lang::ownLetters() in place of `>= UK`. Thai words by pythainlp, U+200B between.
