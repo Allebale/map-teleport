@@ -49,7 +49,7 @@ namespace {
 const char* T(const char* en) { return lang::tr(kTranslations, sizeof kTranslations / sizeof *kTranslations, en); }
 // the same for the game's own menus (the Mods menu's settings): in English in a language whose letters the game's
 // font for mods lacks (letters.h: those are drawn by this mod, on its own pages)
-const char* TM(const char* en) { return lang::now() >= lang::UK ? en : T(en); }
+const char* TM(const char* en) { return lang::ownLetters(lang::now()) ? en : T(en); }
 const letters::Set* letterSet()
 {
 	switch (lang::now()) {
@@ -60,6 +60,12 @@ const letters::Set* letterSet()
 	case lang::AR: return &letters::kSet_ar;
 	case lang::JA: return &letters::kSet_ja;
 	case lang::ZH: return &letters::kSet_zh;
+	case lang::EL: return &letters::kSet_el;
+	case lang::FA: return &letters::kSet_fa;
+	case lang::TR: return &letters::kSet_tr;
+	case lang::CS: return &letters::kSet_cs;
+	case lang::VI: return &letters::kSet_vi;
+	case lang::TH: return &letters::kSet_th;
 	}
 	return nullptr;
 }
@@ -801,7 +807,7 @@ struct MapTeleport : sms::Mod {
 		const float is = wide(size, text);
 		if (is > w && lang::now() >= lang::FI)
 			size *= w / is;
-		const bool fromRight = lang::now() == lang::AR && letters::own(letters::kSet_ar, text);
+		const bool fromRight = letterSet() && letterSet()->fromRight && letters::own(*letterSet(), text);
 		say(fromRight ? x + w : x, y, size, c, flags | (fromRight ? SMS_TEXT_RIGHT : 0), text);
 	}
 
@@ -1836,7 +1842,7 @@ struct MapTeleport : sms::Mod {
 
 	void sayLine(float x, float y, float w, float size, SmsColor c, const char* line) const
 	{
-		const bool fromRight = lang::now() == lang::AR && letters::own(letters::kSet_ar, line);
+		const bool fromRight = letterSet() && letterSet()->fromRight && letters::own(*letterSet(), line);
 		say(fromRight ? x + w : x, y, size, c, SMS_TEXT_SHADOW | (fromRight ? SMS_TEXT_RIGHT : 0), line);
 	}
 	// text in lines no wider than w

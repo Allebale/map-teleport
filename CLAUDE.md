@@ -46,3 +46,8 @@
   211) panics for an area with no pane ID (area 11). Give area 11 one in the game's Eclipse glue, or keep BSE's
   select-screen hook out of extension areas (Nov 27 log).
 - **PlayStation prompts:** "Triangle custom levels" should show the symbol (△), as X and O are drawn.
+
+## Languages, 1.8.0 (Dec 30)
+
+el, fa, tr, cs, vi, th (letters of their own; tr, cs and vi lines drawn whole in Nunito, Set.latin), id and is (the game's letters).
+New ones go last in lang.h's enum: the setting "language" keeps their number. lang::ownLetters() in place of `>= UK`. Thai words by pythainlp, U+200B between.
