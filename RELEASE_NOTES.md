@@ -1,6 +1,8 @@
-## 1.8.0
+## Map Teleport 1.8.0
+**Mod API:** 1.8.
 
 - Eight more languages: Bahasa Indonesia, Türkçe, فارسی, Íslenska, Ελληνικά, Čeština, Tiếng Việt and ไทย. The mod follows the game's language, or choose one under Language in the Mods menu.
+- Custom levels' own names and descriptions show with the right letters in every language.
 
 ## Map Teleport 1.7.0
 **Mod API:** 1.8.
