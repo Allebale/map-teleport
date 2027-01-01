@@ -1,3 +1,8 @@
+## Map Teleport 1.8.1
+**Mod API:** 1.8.
+
+- "Super Mario Eclipse Mario's vacation is over without all 240 Shines" is on at first. If you have changed it yourself, it stays as it is.
+
 ## Map Teleport 1.8.0
 **Mod API:** 1.8.
 
